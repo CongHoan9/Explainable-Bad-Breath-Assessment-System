@@ -346,7 +346,26 @@ abstract final class WeightedQuestionnaire {
           'none',
         ) ==
         true;
-    return noBrush ? form.where((q) => !q.isBrushingOnly).toList() : form;
+    if (!noBrush) return form;
+    return [
+      for (final q in form)
+        if (!q.isBrushingOnly)
+          q
+        else
+          Question(
+            id: q.id,
+            cauhoi: q.cauhoi,
+            nhom: q.nhom,
+            trongso: q.trongso,
+            isBrushingOnly: true,
+            luachon: const [
+              AnswerOption(
+                id: 'notApplicable',
+                noidung: 'Không áp dụng vì không dùng bàn chải',
+              ),
+            ],
+          ),
+    ];
   }
 
   // Những mục chung một dòng điểm trong bảng chỉ được cộng một lần.

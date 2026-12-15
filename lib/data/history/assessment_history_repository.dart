@@ -73,25 +73,16 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
   static AssessmentProgressTrend calculateTrend() =>
       instance.calculateProgressTrend();
 
-  /// Load lightweight records for filtering and trends without reading saved photos.
-  Future<AssessmentHistorySummary?> latestFor(AssessmentPerson person) async {
-    for (final row in await loadSummaries()) {
-      final saved = row.person;
-      if (saved == null || saved.isSelf != person.isSelf) continue;
-      if (saved.key == person.key && row.posteriorCoverage != null) return row;
-      // Older compact records did not include the relationship or family ID.
-      if (saved.key != person.key &&
-          (saved.familyMemberId != null ||
-              saved.relationship.isNotEmpty ||
-              saved.name != person.name)) {
-        continue;
-      }
-      final entry = await loadEntry(row.id);
-      if (entry?.item.person?.key == person.key) return entry!.item;
-    }
-    return null;
-  }
+  Future<QuestionnaireCycle> cycleFor(
+    AssessmentPerson person, {
+    DateTime? now,
+  }) async =>
+      QuestionnaireCycle.forPerson(person, await loadSummaries(), now: now);
 
+  Future<AssessmentHistorySummary?> latestFor(AssessmentPerson person) async =>
+      (await cycleFor(person)).latest;
+
+  /// Load lightweight records for filtering and trends without reading saved photos.
   Future<List<AssessmentHistorySummary>> loadSummaries() async {
     if (!_dbHelper.isOpen) return getAllHistory();
     final db = await _dbHelper.database;
@@ -128,8 +119,12 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       var isFollowUp = false;
       double? baselineCoverage;
       double? posteriorCoverage;
-      if (compact != null) {
-        final summary = jsonDecode(compact) as Map<String, dynamic>;
+      final summary = compact == null
+          ? null
+          : jsonDecode(compact) as Map<String, dynamic>;
+      // Early indexes omitted family IDs and relationships. Recover them once
+      // before grouping history, so people with the same name stay separate.
+      if (summary != null && summary.containsKey('isFollowUp')) {
         person = AssessmentPerson.fromJson(summary['person']);
         hasPhoto = summary['hasPhoto'] == true;
         isFollowUp = summary['isFollowUp'] == true;
@@ -138,17 +133,28 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       } else {
         // Older rows acquire a lightweight index once, without moving full media.
         Map<String, dynamic>? legacy;
+        person = AssessmentPerson.fromJson(summary?['person']);
+        hasPhoto = summary?['hasPhoto'] == true;
         try {
           legacy = await _loadMediaPayload(id);
-          person = AssessmentPerson.fromJson(legacy?['person']);
-          hasPhoto = legacy?['analysisPhoto'] is String;
+          person = AssessmentPerson.fromJson(
+            legacy?['person'] ?? summary?['person'],
+          );
+          hasPhoto =
+              legacy?['analysisPhoto'] is String ||
+              summary?['hasPhoto'] == true;
         } on FormatException {
           // Unreadable payloads can still be listed using stored scores.
         }
         if (legacy != null) {
+          final result = _deserializeResult(legacy);
+          isFollowUp = result?.isFollowUp ?? false;
+          baselineCoverage = result?.baselinePosteriorCoverage;
+          posteriorCoverage =
+              result?.tongueSegmentation?.posteriorCoveragePercent;
           await db.update(
             BreathCareSchema.tableAssessments,
-            {'history_summary': _encodeSummary(person, hasPhoto)},
+            {'history_summary': _encodeSummary(person, hasPhoto, result)},
             where: 'id = ? AND payload_mac = ?',
             whereArgs: [id, row['payload_mac']],
           );

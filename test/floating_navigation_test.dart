@@ -84,91 +84,92 @@ void main() {
     expect(guide.targetRect!.bottom, lessThan(640));
   });
 
-  testWidgets('History and account lists reveal the bar when scrolling back', (
-    tester,
-  ) async {
-    addTearDown(AssessmentHistoryRepository.clearAll);
-    for (var i = 0; i < 6; i++) {
-      AssessmentHistoryRepository.save(
-        QuestionnaireRepository.createSampleResult(level: 2)
-            .copyWith(id: 'nav-$i'),
-      );
-    }
-    await launch(tester, scale: 1.5);
-    for (final label in ['Lịch sử', 'Cá nhân']) {
-      await tester.tap(find.byTooltip(label));
-      await tester.pumpAndSettle();
-      expect(home, findsOneWidget);
-      await swipe(tester, -135);
-      expect(home, findsNothing, reason: label);
-      await swipe(tester, 80);
-      expect(home, findsOneWidget, reason: label);
-    }
-  });
+  testWidgets(
+    'History and account keep the bar off screen until returning home',
+    (tester) async {
+      addTearDown(AssessmentHistoryRepository.clearAll);
+      for (var i = 0; i < 6; i++) {
+        AssessmentHistoryRepository.save(
+          QuestionnaireRepository.createSampleResult(level: 2)
+              .copyWith(id: 'nav-$i'),
+        );
+      }
+      await launch(tester, scale: 1.5);
+      for (final label in ['Lịch sử', 'Cá nhân']) {
+        await tester.tap(find.byTooltip(label));
+        await tester.pumpAndSettle();
+        expect(bar, findsNothing);
+        await swipe(tester, -135);
+        expect(bar, findsNothing, reason: label);
+        await swipe(tester, 80);
+        expect(bar, findsNothing, reason: label);
+        await tester.tap(find.byTooltip('Quay lại'));
+        await tester.pumpAndSettle();
+        expect(home, findsOneWidget);
+      }
+    },
+  );
 
   testWidgets(
-    'Reversed chat follows visual direction and keeps input accessible',
+    'Consultation keeps its composer accessible without a bottom bar',
     (tester) async {
       await launch(tester);
       await tester.tap(find.byTooltip('Tư vấn'));
       await tester.pumpAndSettle();
+      expect(bar, findsNothing);
       final input = find.byType(TextField);
       for (var i = 0; i < 6; i++) {
         await tester.enterText(input, 'Xin chào $i');
         await tester.testTextInput.receiveAction(TextInputAction.send);
         await tester.pumpAndSettle();
       }
-      expect(
-        tester.getBottomLeft(input).dy,
-        lessThan(tester.getTopLeft(bar).dy),
-      );
-      await tester.drag(
-        find.byType(SingleChildScrollView).first,
-        const Offset(-120, 0),
-      );
-      await tester.pumpAndSettle();
-      expect(home, findsOneWidget);
       await swipe(tester, 185);
-      expect(home, findsOneWidget);
       await swipe(tester, -105);
-      expect(home, findsNothing);
+      expect(bar, findsNothing);
       expect(input.hitTestable(), findsOneWidget);
-      await swipe(tester, 90);
-      expect(home, findsOneWidget);
       tester.view.viewInsets = const FakeViewPadding(bottom: 180);
       await tester.pumpAndSettle();
       expect(bar, findsNothing);
+      expect(tester.getBottomLeft(input).dy, lessThanOrEqualTo(640 - 180));
       tester.view.resetViewInsets();
+      await tester.pumpAndSettle();
+      expect(bar, findsNothing);
+      await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
       expect(home, findsOneWidget);
     },
   );
 
-  testWidgets('Returning from scrolled camera help restores the bar', (
-    tester,
-  ) async {
-    await launch(tester);
-    await tester.tap(find.byTooltip('Chẩn đoán'));
-    await tester.pumpAndSettle();
-    await tester.tap(find.text('?'));
-    await tester.pumpAndSettle();
-    await swipe(tester, -170);
-    expect(home, findsNothing);
-    final flow = find.text('Từ ảnh chụp đến kết quả');
-    await tester.ensureVisible(flow);
-    await tester.pumpAndSettle();
-    await tester.tap(flow);
-    await tester.pumpAndSettle();
-    expect(find.text('1. Chụp hoặc tải ảnh lên'), findsOneWidget);
-    expect(find.text('2. Kiểm tra sáu vùng'), findsOneWidget);
-    expect(find.text('3. Xác nhận đúng người'), findsOneWidget);
-    expect(find.text('4. Xem kết quả'), findsOneWidget);
-    await tester.binding.handlePopRoute();
-    await tester.pumpAndSettle();
-    expect(
-      find.byKey(const ValueKey('capture-camera-preview')),
-      findsOneWidget,
-    );
-    expect(home, findsOneWidget);
-  });
+  testWidgets(
+    'Camera and its guide stay free of the bar until exiting to home',
+    (tester) async {
+      await launch(tester);
+      await tester.tap(find.byTooltip('Chẩn đoán'));
+      await tester.pumpAndSettle();
+      expect(bar, findsNothing);
+      await tester.tap(find.text('?'));
+      await tester.pumpAndSettle();
+      await swipe(tester, -170);
+      expect(home, findsNothing);
+      final flow = find.text('Từ ảnh chụp đến kết quả');
+      await tester.ensureVisible(flow);
+      await tester.pumpAndSettle();
+      await tester.tap(flow);
+      await tester.pumpAndSettle();
+      expect(find.text('1. Chụp hoặc tải ảnh lên'), findsOneWidget);
+      expect(find.text('2. Kiểm tra sáu vùng'), findsOneWidget);
+      expect(find.text('3. Xác nhận đúng người'), findsOneWidget);
+      expect(find.text('4. Xem kết quả'), findsOneWidget);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(
+        find.byKey(const ValueKey('capture-camera-preview')),
+        findsOneWidget,
+      );
+      expect(bar, findsNothing);
+      await tester.binding.handlePopRoute();
+      await tester.pumpAndSettle();
+      expect(home, findsOneWidget);
+    },
+  );
 }

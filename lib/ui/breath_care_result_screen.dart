@@ -125,6 +125,22 @@ class _BreathCareResultScreenState extends State<BreathCareResultScreen> {
                               'Lần đánh giá này chưa có ảnh phân tích được lưu.',
                             ),
                           ),
+                        if (_selectedTab == 1 &&
+                            widget.historyEntry &&
+                            widget.capturedImage != null &&
+                            (widget
+                                        .result
+                                        .tongueSegmentation
+                                        ?.gridFrame
+                                        .length ??
+                                    0) !=
+                                4)
+                          const Padding(
+                            padding: EdgeInsets.only(bottom: 12),
+                            child: Text(
+                              'Ảnh cũ thiếu khung định hướng. Hãy đánh giá lại để xác nhận cuống và đầu lưỡi.',
+                            ),
+                          ),
                         if (_selectedTab == 0)
                           _OverviewAndSeverityTab(result: widget.result)
                         else if (_selectedTab == 1)
@@ -1596,7 +1612,7 @@ class _WeightedConsultation extends StatelessWidget {
               ],
               Text(
                 result.isFollowUp
-                    ? 'Lần quay lại theo dõi tiến triển. Bảng rút gọn không tính lại tổng điểm nguy cơ.'
+                    ? 'Kết quả theo dõi cho biết thay đổi so với lần đánh giá trước.'
                     : 'Điểm sàng lọc mang tính tham khảo.',
               ),
             ],

@@ -19,6 +19,7 @@ class TongueAnalyzedCanvasOverlay extends StatefulWidget {
     this.enableLayerSettings = false,
     this.showBoundingBox = false,
     this.zoomToTongue = false,
+    this.fitEditor = false,
     this.axisBase,
     this.axisTip,
     this.posteriorEnd,
@@ -32,6 +33,7 @@ class TongueAnalyzedCanvasOverlay extends StatefulWidget {
   final bool enableLayerSettings;
   final bool showBoundingBox;
   final bool zoomToTongue;
+  final bool fitEditor;
   final NormalizedPoint? axisBase;
   final NormalizedPoint? axisTip;
   final NormalizedPoint? posteriorEnd;
@@ -383,6 +385,21 @@ class _TongueAnalyzedCanvasOverlayState
         ).intersect(imageRect);
       }
     }
+    // A short or wide tongue must not switch the analysis viewport to landscape.
+    // Expand the viewport vertically instead of cutting off the lateral edges.
+    if (widget.zoomToTongue && crop.width / crop.height > .89) {
+      final height = crop.width / .89;
+      final top = (crop.center.dy - height / 2).clamp(
+        0.0,
+        (imageRect.height - height).clamp(0.0, double.infinity),
+      );
+      crop = Rect.fromLTWH(
+        crop.left,
+        height > imageRect.height ? (imageRect.height - height) / 2 : top,
+        crop.width,
+        height,
+      );
+    }
     final coverage = widget.modelOutput.totalCoveragePercent;
     Widget buildArtwork(BuildContext context) => LayoutBuilder(
       builder: (context, constraints) {
@@ -456,6 +473,30 @@ class _TongueAnalyzedCanvasOverlayState
         );
       },
     );
+    final photo = ClipRRect(
+      borderRadius: BorderRadius.circular(12),
+      child: AspectRatio(
+        aspectRatio: crop.size.aspectRatio.clamp(0.65, 1.85),
+        child: widget.enableLayerSettings
+            ? TongueImageViewer(
+                key: ObjectKey(widget.image),
+                buildArtwork: buildArtwork,
+                onSettings: _openSettings,
+                layers: _layers,
+                aspectRatio: crop.size.aspectRatio,
+                imageSize: imageSize,
+                coverage: coverage,
+                regionCount: widget.modelOutput.regionCentroids.isEmpty
+                    ? widget.modelOutput.regions.length
+                    : widget.modelOutput.regionCentroids.length,
+              )
+            : buildArtwork(context),
+      ),
+    );
+    // In the editor the parent reserves space for controls. The artwork uses
+    // the actual viewport for both BoxFit.contain and inverse hit testing.
+    if (widget.fitEditor) return photo;
+
     return Container(
       padding: const EdgeInsets.only(bottom: 8),
       decoration: BoxDecoration(
@@ -466,26 +507,7 @@ class _TongueAnalyzedCanvasOverlayState
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.stretch,
         children: [
-          ClipRRect(
-            borderRadius: BorderRadius.circular(12),
-            child: AspectRatio(
-              aspectRatio: crop.size.aspectRatio.clamp(0.65, 1.85),
-              child: widget.enableLayerSettings
-                  ? TongueImageViewer(
-                      key: ObjectKey(widget.image),
-                      buildArtwork: buildArtwork,
-                      onSettings: _openSettings,
-                      layers: _layers,
-                      aspectRatio: crop.size.aspectRatio,
-                      imageSize: imageSize,
-                      coverage: coverage,
-                      regionCount: widget.modelOutput.regionCentroids.isEmpty
-                          ? widget.modelOutput.regions.length
-                          : widget.modelOutput.regionCentroids.length,
-                    )
-                  : buildArtwork(context),
-            ),
-          ),
+          photo,
           if (widget.enableLayerSettings)
             const Padding(
               padding: EdgeInsets.fromLTRB(12, 8, 12, 0),

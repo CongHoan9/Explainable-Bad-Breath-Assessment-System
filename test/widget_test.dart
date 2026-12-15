@@ -304,7 +304,7 @@ void main() {
         if (back.evaluate().isNotEmpty) {
           await tester.tap(back);
         } else {
-          await tester.tap(find.byTooltip('Trang chủ'));
+          await tester.binding.handlePopRoute();
         }
         await tester.pumpAndSettle();
       }
@@ -503,16 +503,23 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('Hướng dẫn chụp ảnh'), findsOneWidget);
     expect(find.text('3 mẹo chụp ảnh rõ'), findsOneWidget);
+    expect(find.byTooltip('Lịch sử'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Lịch sử'));
     await tester.pumpAndSettle();
     await choose('Chẩn đoán');
     expect(find.text('Chụp ảnh lưỡi'), findsOneWidget);
     expect(find.text('Hướng dẫn chụp ảnh'), findsNothing);
 
-    expect(find.text('Cá nhân'), findsOneWidget);
+    expect(find.byTooltip('Cá nhân'), findsNothing);
+    await tester.binding.handlePopRoute();
+    await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Cá nhân'));
     await tester.pumpAndSettle();
-    expect(find.text('Cá nhân'), findsNWidgets(2));
+    expect(find.text('Cá nhân'), findsOneWidget);
     expect(find.text('Đánh giá tổng quát'), findsOneWidget);
     expect(find.text('Lần chẩn đoán gần đây nhất'), findsOneWidget);
     expect(find.text('Thống kê'), findsOneWidget);
@@ -596,7 +603,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.byTooltip('Mở menu'), findsNothing);
     expect(find.byTooltip('Thông báo'), findsNothing);
-    expect(find.text('Tư vấn'), findsNWidgets(2));
+    expect(find.text('Tư vấn'), findsOneWidget);
     final resultTopic = find.widgetWithText(ActionChip, 'Kết quả gần nhất');
     final visitTopic = find.widgetWithText(ActionChip, 'Hướng dẫn đi khám');
     final calendarTopic = find.widgetWithText(ActionChip, 'Lịch tư vấn');
@@ -637,7 +644,7 @@ void main() {
       QuestionnaireRepository.createSampleResult(level: 2)
           .copyWith(id: 'consultation-result', severityTitle: 'Kết quả đã lưu'),
     );
-    await tester.tap(find.byTooltip('Trang chủ'));
+    await tester.tap(find.byTooltip('Quay lại'));
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Tư vấn'));
     await tester.pumpAndSettle();
@@ -783,6 +790,8 @@ void main() {
     await tap(find.text('Liên hệ bác sĩ'));
     expect(find.textContaining('Kết quả cũ đang xem'), findsOneWidget);
     await tap(find.byTooltip('Quay lại'));
+    await tap(find.byTooltip('Quay lại'));
+    expect(find.byTooltip('Tư vấn'), findsNothing);
     await tap(find.byTooltip('Quay lại'));
     await tap(find.byTooltip('Tư vấn'));
     expect(find.textContaining('Kết quả cũ đang xem'), findsOneWidget);
@@ -1091,6 +1100,25 @@ void main() {
       }
 
       await selectUsablePhoto();
+      tester.view.physicalSize = const Size(960, 1704);
+      await tester.pumpAndSettle();
+      for (final key in [
+        'turn--90',
+        'turn-90',
+        'turn-180',
+        'turn--1',
+        'turn-1',
+        'turn-0',
+        'axis-2',
+        'axis-3',
+        'confirm-tongue-direction',
+      ]) {
+        expect(find.byKey(ValueKey(key)).hitTestable(), findsOneWidget);
+      }
+      expect(tester.getBottomLeft(find.text('Tiếp tục')).dy, lessThan(568));
+      expect(tester.takeException(), isNull);
+      tester.view.physicalSize = const Size(1170, 2532);
+      await tester.pumpAndSettle();
       await tester.ensureVisible(find.byType(InteractiveViewer));
       await tester.pumpAndSettle();
       await tester.tap(find.byType(InteractiveViewer));
@@ -1116,8 +1144,7 @@ void main() {
       expect(find.text('Chụp ảnh lưỡi'), findsOneWidget);
 
       await selectUsablePhoto();
-      expect(find.text('A–C ở phía gốc · D–F ở phía đầu'), findsOneWidget);
-      final editLine = find.text('Chọn hai đầu rãnh chữ V và chóp lưỡi');
+      final editLine = find.byKey(const ValueKey('axis-3'));
       await tester.ensureVisible(editLine);
       await tester.tap(editLine);
       await tester.pumpAndSettle();
@@ -1145,6 +1172,10 @@ void main() {
       await touch(.2, .15);
       expect(find.text('Chạm đầu còn lại của rãnh chữ V.'), findsOneWidget);
       await touch(.8, .15);
+      await tester.tap(find.text('Lùi một mốc'));
+      await tester.pumpAndSettle();
+      expect(find.text('Chạm đầu còn lại của rãnh chữ V.'), findsOneWidget);
+      await touch(.8, .15);
       expect(find.text('Chạm điểm tận cùng của chóp lưỡi.'), findsOneWidget);
       await touch(.5, .92);
       expect(find.text('Hủy chọn điểm'), findsNothing);
@@ -1159,10 +1190,30 @@ void main() {
         overlay.modelOutput.dividerPolylines.last.first.y,
         closeTo(.535, .001),
       );
+      // A visual correction must invalidate the confirmation before proceeding.
+      final direction = find.byKey(const ValueKey('confirm-tongue-direction'));
+      await tester.tap(direction);
+      await tester.pumpAndSettle();
+      expect(tester.widget<CheckboxListTile>(direction).value, isTrue);
+      for (final degrees in [90, -90, 180, 1, -1, 0]) {
+        final rotate = find.byKey(ValueKey('turn-$degrees'));
+        await tester.ensureVisible(rotate);
+        await tester.pumpAndSettle();
+        await tester.tap(rotate);
+        await tester.pumpAndSettle();
+        expect(tester.widget<CheckboxListTile>(direction).value, isFalse);
+        final view = tester.widget<TongueAnalyzedCanvasOverlay>(
+          find.byType(TongueAnalyzedCanvasOverlay),
+        );
+        expect(view.image.height, greaterThan(view.image.width));
+        expect(view.axisBase!.x, closeTo(view.axisTip!.x, 1e-7));
+        expect(view.axisBase!.y, lessThan(view.axisTip!.y));
+        expect(view.modelOutput.regionCentroids, hasLength(6));
+      }
       await tester.tap(find.text('Chụp lại'));
       await tester.pumpAndSettle();
       await selectUsablePhoto();
-      final editAxis = find.text('Chọn lại hai điểm');
+      final editAxis = find.byKey(const ValueKey('axis-2'));
       await tester.ensureVisible(editAxis);
       await tester.tap(editAxis);
       await tester.pumpAndSettle();
@@ -1177,6 +1228,11 @@ void main() {
       final cancelAxis = find.text('Hủy chọn điểm');
       await tester.ensureVisible(cancelAxis);
       await tester.tap(cancelAxis);
+      await tester.pumpAndSettle();
+      expect(tester.widget<FilledButton>(continueButton).onPressed, isNull);
+      final confirm = find.byKey(const ValueKey('confirm-tongue-direction'));
+      await tester.ensureVisible(confirm);
+      await tester.tap(confirm);
       await tester.pumpAndSettle();
       expect(tester.widget<FilledButton>(continueButton).onPressed, isNotNull);
       await tester.tap(find.text('Tiếp tục'));
@@ -1230,21 +1286,17 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Câu hỏi 2 / 10'), findsOneWidget);
 
-      // Nhảy thẳng qua bảng tổng hợp bằng nút trên header -> nút submit phải bị disable
-      await tester.tap(
-        find.byKey(const ValueKey<String>('quiz_header_summary')),
-      );
+      await tester.tap(find.byKey(const ValueKey('quiz_header_summary')));
       await tester.pumpAndSettle();
       expect(find.text('Bảng tổng hợp câu trả lời'), findsOneWidget);
-      expect(find.text('Còn 10 câu hỏi chưa được chọn'), findsOneWidget);
-
-      await tester.tap(find.byKey(const ValueKey<String>('quiz_submit_btn')));
+      expect(find.text('Còn 10 câu chưa hoàn tất'), findsOneWidget);
+      expect(find.byKey(const ValueKey('quiz_submit_btn')), findsNothing);
+      expect(find.text('Trả lời câu 1'), findsOneWidget);
+      await tester.tap(find.byKey(const ValueKey('quiz_next_btn')));
       await tester.pumpAndSettle();
+      expect(find.text('Câu hỏi 1 / 10'), findsOneWidget);
       expect(submittedAnswers, isNull);
 
-      // Chọn đủ toàn bộ 10 câu hỏi
-      await tester.tap(find.byKey(const ValueKey<String>('quiz_header_q_1')));
-      await tester.pumpAndSettle();
       for (var i = 0; i < questions.length; i++) {
         final firstOptionLabel = questions[i].luachon.first.noidung;
         await tester.ensureVisible(find.text(firstOptionLabel));
@@ -1260,7 +1312,7 @@ void main() {
       }
 
       // Đã đủ 10/10 -> nút Submit được kích hoạt và trả về kết quả
-      expect(find.text('Đã chọn đầy đủ 10/10 câu hỏi'), findsOneWidget);
+      expect(find.text('Đã trả lời đủ 10/10 câu'), findsOneWidget);
       expect(find.text('Hoàn tất & Xem kết quả'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey<String>('quiz_submit_btn')));
       await tester.pumpAndSettle();
@@ -1268,7 +1320,7 @@ void main() {
       updateQuiz(() => isAnalyzingCoating = false);
       await tester.pumpAndSettle();
       expect(find.text('Đang phân tích rêu lưỡi…'), findsNothing);
-      expect(find.text('Đã chọn đầy đủ 10/10 câu hỏi'), findsOneWidget);
+      expect(find.text('Đã trả lời đủ 10/10 câu'), findsOneWidget);
       await tester.tap(find.byKey(const ValueKey<String>('quiz_submit_btn')));
       await tester.pumpAndSettle();
       expect(submittedAnswers, isNotNull);

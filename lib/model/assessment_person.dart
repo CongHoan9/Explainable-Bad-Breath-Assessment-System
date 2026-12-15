@@ -57,14 +57,15 @@ class AssessmentPerson {
   String get key {
     if (isSelf) return 'self';
     if (familyMemberId != null) return 'family:$familyMemberId';
-    final normalizedName = name.trim().toLowerCase();
-    return relationship.isEmpty
+    String normalize(String value) =>
+        value.trim().toLowerCase().replaceAll(RegExp(r'\s+'), ' ');
+    final normalizedName = normalize(name);
+    return relationship.trim().isEmpty
         ? 'other:$normalizedName|$ageGroup|$gender'
-        : 'other:$normalizedName|${relationship.toLowerCase()}';
+        : 'other:$normalizedName|${normalize(relationship)}';
   }
 
-  String get filterKey =>
-      familyMemberId == null ? '$key|${name.trim().toLowerCase()}' : key;
+  String get filterKey => key;
   String get typeLabel => isSelf ? 'Chính chủ' : 'Chụp hộ';
   String get displayLabel => relationship.isEmpty
       ? '$name · $typeLabel'

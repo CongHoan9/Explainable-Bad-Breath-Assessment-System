@@ -16,6 +16,7 @@ import '../engine/weighted_assessment.dart';
 import '../data/local_account_repository.dart';
 import '../data/user_guide_preferences.dart';
 import '../engine/vision/onnx_tongue_post_capture_evaluator.dart';
+import '../engine/vision/tongue_portrait.dart';
 import '../model/questionnaire_models.dart';
 import 'breath_care_camera_screen.dart';
 import 'breath_care_account_screen.dart';
@@ -131,8 +132,8 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
   bool _openingAssessmentChat = false;
   int _screenVisit = 0;
   AssessmentPerson? _assessmentPerson;
-  AssessmentHistorySummary? _previousVisit;
-  List<Question> get _visitQuestions => _previousVisit == null
+  QuestionnaireCycle? _visitCycle;
+  List<Question> get _visitQuestions => _visitCycle?.previous == null
       ? WeightedQuestionnaire.questions
       : WeightedQuestionnaire.followUpQuestions;
   bool _savingAssessment = false;
@@ -514,13 +515,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     super.dispose();
   }
 
-  // Keep the camera controls and the chat composer above the floating bar.
-  bool get _overlayNavigation => switch (_currentScreen) {
-    AppScreenState.home ||
-    AppScreenState.history ||
-    AppScreenState.account => true,
-    _ => false,
-  };
+  bool get _showBottomBar => _currentScreen == AppScreenState.home;
 
   void _showNavigation() {
     _scrollDistance = 0;
@@ -557,7 +552,6 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
   }
 
   Widget _buildNavigation() {
-    final overlay = _overlayNavigation;
     final bottomClearance = MediaQuery.paddingOf(context).bottom + 16;
     return SafeArea(
       top: false,
@@ -565,7 +559,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
         valueListenable: _navVisible,
         child: BreathCareBottomNav(
           guideKeys: _navGuideKeys,
-          selectedTab: _currentTab,
+          selectedTab: 'home',
           onTabSelected: (tab) {
             switch (tab) {
               case 'home':
@@ -593,19 +587,12 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
               curve: Curves.easeOutCubic,
               child: child,
               builder: (context, progress, bar) {
-                // Keep scroll extents stable on lists. Reclaim space on
-                // screens with fixed controls as the bar slides away.
-                return Align(
-                  alignment: Alignment.topCenter,
-                  heightFactor: overlay ? 1 : progress,
-                  child: Transform.translate(
-                    offset: Offset(0, (1 - progress) * bottomClearance),
-                    child: overlay
-                        ? FractionalTranslation(
-                            translation: Offset(0, 1 - progress),
-                            child: bar,
-                          )
-                        : bar,
+                // Keep the home scroll extent stable while the bar moves.
+                return Transform.translate(
+                  offset: Offset(0, (1 - progress) * bottomClearance),
+                  child: FractionalTranslation(
+                    translation: Offset(0, 1 - progress),
+                    child: bar,
                   ),
                 );
               },
@@ -615,24 +602,6 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
       ),
     );
   }
-
-  bool get _showBottomBar => switch (_currentScreen) {
-    AppScreenState.home ||
-    AppScreenState.camera ||
-    AppScreenState.history ||
-    AppScreenState.account => true,
-    AppScreenState.consultation => MediaQuery.viewInsetsOf(context).bottom == 0,
-    _ => false,
-  };
-
-  String get _currentTab => switch (_currentScreen) {
-    AppScreenState.home => 'home',
-    AppScreenState.camera => 'diagnosis',
-    AppScreenState.history => 'history',
-    AppScreenState.consultation => 'consultation',
-    AppScreenState.account => 'account',
-    _ => '',
-  };
 
   Future<void> _startCoatingAnalysis() async {
     final capture = _recognizedTongueCapture;
@@ -697,7 +666,8 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     final evaluatedBase = WeightedAssessment.evaluate(
       tongue: confirmedCapture.modelOutput,
       person: person,
-      previous: _previousVisit,
+      previous: _visitCycle?.previous,
+      daysUntilFull: _visitCycle?.daysLeft,
       answers: userAnswers,
     );
     final evaluatedResult = evaluatedBase.copyWith(
@@ -861,7 +831,33 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
         overlay?.dispose();
         return;
       }
-      final result = item.fullResult;
+      var result = item.fullResult;
+      if (photo != null) {
+        final geometry = result.tongueSegmentation;
+        final transform =
+            TonguePortrait.fromHistory(photo, geometry) ??
+            TonguePortrait.rotate(photo.width, photo.height, 0);
+        if (overlay != null &&
+            (overlay.width != photo.width || overlay.height != photo.height)) {
+          overlay.dispose();
+          overlay = null;
+        }
+        if (!transform.unchanged) {
+          final original = photo;
+          photo = transform.render(original);
+          original.dispose();
+          if (overlay != null) {
+            final mask = overlay;
+            overlay = transform.render(mask, overlay: true);
+            mask.dispose();
+          }
+          if (geometry != null) {
+            result = result.copyWith(
+              tongueSegmentation: transform.transform(geometry),
+            );
+          }
+        }
+      }
       _navigate(
         AppScreenState.result,
         result: result,
@@ -1125,7 +1121,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
                   _currentScreen == AppScreenState.home && !_guideActive,
               onDrawerChanged: (open) => setState(() => _drawerOpen = open),
               backgroundColor: BreathCareColors.background,
-              extendBody: _overlayNavigation,
+              extendBody: _showBottomBar,
               bottomNavigationBar: _showBottomBar ? _buildNavigation() : null,
               body: Column(
                 children: [
@@ -1206,7 +1202,6 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
       case AppScreenState.camera:
         final visit = _screenVisit;
         return BreathCareCameraScreen(
-          onReturnToCapture: _showNavigation,
           onBackToHome: _goBack,
           onProceedToQuiz: (capture) {
             if (!mounted || _screenVisit != visit) {
@@ -1238,19 +1233,11 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
               );
             }
             if (!mounted || _currentScreen != AppScreenState.person) return;
-            final previous = await AssessmentHistoryRepository.instance
-                .latestFor(person);
+            final cycle = await AssessmentHistoryRepository.instance.cycleFor(
+              person,
+            );
             if (!mounted || _currentScreen != AppScreenState.person) return;
-            _previousVisit = null;
-            if (previous != null) {
-              final followUp = await chooseQuestionnaire(context, previous);
-              if (!mounted ||
-                  _currentScreen != AppScreenState.person ||
-                  followUp == null) {
-                return;
-              }
-              if (followUp) _previousVisit = previous;
-            }
+            _visitCycle = cycle;
             _navigate(
               AppScreenState.quiz,
               recognizedCapture: _recognizedTongueCapture,

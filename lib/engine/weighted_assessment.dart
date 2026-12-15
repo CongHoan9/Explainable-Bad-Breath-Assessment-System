@@ -12,13 +12,19 @@ abstract final class WeightedAssessment {
     required Map<String, Set<String>> answers,
     AssessmentPerson? person,
     AssessmentHistorySummary? previous,
+    int? daysUntilFull,
   }) {
     if (previous != null &&
         (person == null || previous.person?.key != person.key)) {
       throw ArgumentError('Lần đánh giá trước phải thuộc cùng một người.');
     }
     final report = _Visit(tongue, answers, person);
-    return previous == null ? report.initial() : report.followUp(previous);
+    return previous == null
+        ? report.initial()
+        : report.followUp(
+            previous,
+            daysUntilFull ?? QuestionnaireCycle.lengthDays,
+          );
   }
 }
 
@@ -237,7 +243,10 @@ class _Visit {
     );
   }
 
-  FullAssessmentResult followUp(AssessmentHistorySummary previous) {
+  FullAssessmentResult followUp(
+    AssessmentHistorySummary previous,
+    int daysUntilFull,
+  ) {
     final interval = r(1, 'short')
         ? 'dưới một tháng'
         : r(1, 'mid')
@@ -377,7 +386,7 @@ class _Visit {
           ? RecommendedSpecialty.dentalRhm
           : RecommendedSpecialty.selfCare,
       redFlag: lesion,
-      days: !dental && (noOdorWorried || improved && !unchanged) ? 30 : 14,
+      days: daysUntilFull.clamp(1, QuestionnaireCycle.lengthDays),
     );
   }
 
@@ -393,7 +402,7 @@ class _Visit {
     required bool redFlag,
     double oral = 0,
     double extra = 0,
-    int days = 14,
+    int days = QuestionnaireCycle.lengthDays,
     AssessmentHistorySummary? previous,
     double? baseline,
   }) => FullAssessmentResult(

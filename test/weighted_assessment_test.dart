@@ -61,7 +61,7 @@ void main() {
         result.treatmentAdviceSteps.any((s) => s.contains('tiền sử')),
         isTrue,
       );
-      expect(result.nextRecheckDays, 14);
+      expect(result.nextRecheckDays, 15);
       expect(assess(null, {15}).weightedTotal, isNull);
     },
   );
@@ -119,7 +119,7 @@ void main() {
       expect(find.text('28 / 45'), findsOneWidget);
       expect(find.text('3 / 20'), findsOneWidget);
       await tester.ensureVisible(
-        find.textContaining('Đánh giá lại sau 14 ngày'),
+        find.textContaining('Đánh giá lại sau 15 ngày'),
       );
       expect(find.text('Lịch chăm sóc'), findsNothing);
       await tester.tap(find.byTooltip('Quay lại'));

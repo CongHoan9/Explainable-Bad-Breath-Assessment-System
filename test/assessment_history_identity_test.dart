@@ -401,6 +401,9 @@ void main() {
       expect(tester.takeException(), isNull);
       await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
+      expect(find.byTooltip('Cá nhân'), findsNothing);
+      await tester.tap(find.byTooltip('Quay lại'));
+      await tester.pumpAndSettle();
       await tester.tap(find.byTooltip('Cá nhân'));
       await tester.pump();
       await tester.runAsync(() async {

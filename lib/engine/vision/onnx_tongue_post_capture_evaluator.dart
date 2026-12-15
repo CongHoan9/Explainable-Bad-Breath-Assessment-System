@@ -12,6 +12,7 @@ import 'tongue_geometry.dart';
 import 'tongue_mask_visualizer.dart';
 import 'tongue_model_adapters.dart';
 import 'tongue_photo_preview.dart';
+import 'tongue_portrait.dart';
 import 'tongue_coating_color_model.dart';
 import 'vision_types.dart';
 
@@ -79,6 +80,44 @@ class RecognizedTongueCapture {
     }
     return masks.labels[point.y.floor() * masks.width + point.x.floor()] > 0;
   }
+
+  /// Change the directed axis in source space. Never resample a previous edit.
+  Future<RecognizedTongueCapture?> rotatePreview(int degrees) async {
+    if (degrees.abs() == 180) {
+      return _prepare(
+        snapshot,
+        contour,
+        landmarks.copyWith(base: landmarks.tip, tip: landmarks.base),
+      );
+    }
+    final masks = snapshot.analysis.masks!;
+    final grid = TongueGeometry.grid(masks, landmarks);
+    final angle = math.atan2(grid.ax, grid.ay) + degrees * math.pi / 180;
+    final cx = (landmarks.base.x + landmarks.tip.x) / 2;
+    final cy = (landmarks.base.y + landmarks.tip.y) / 2;
+    final x = math.sin(angle), y = math.cos(angle);
+    // Only the direction matters here. The visible mask supplies both limits.
+    final length =
+        math.min(
+          math.min(cx, masks.width - cx) / math.max(x.abs(), 1e-9),
+          math.min(cy, masks.height - cy) / math.max(y.abs(), 1e-9),
+        ) *
+        .90;
+    if (length < 1) return null;
+    return _prepare(
+      snapshot,
+      contour,
+      TongueLandmarks(
+        base: PixelPoint(cx - x * length, cy - y * length),
+        tip: PixelPoint(cx + x * length, cy + y * length),
+        useVisibleLimits: true,
+        confirmed: false,
+      ),
+    );
+  }
+
+  Future<RecognizedTongueCapture?> resetPreview(TongueLandmarks initial) =>
+      _prepare(snapshot, contour, initial);
 
   Future<RecognizedTongueCapture?> withPosteriorLine(
     PixelPoint first,
@@ -258,9 +297,11 @@ class OnnxTonguePostCaptureEvaluator {
       return (capture: null, message: analysis.message);
     }
 
-    final landmarks = TongueMaskVisualizer.estimatePortraitLandmarks(masks);
+    final landmarks =
+        TongueMaskVisualizer.estimatePortraitLandmarks(masks) ??
+        TongueMaskVisualizer.suggestDefaultLandmarks(masks);
     final contour = TongueMaskVisualizer.extractTongueContour(masks);
-    if (landmarks == null || contour.normalizedPoints.length < 3) {
+    if (contour.normalizedPoints.length < 3) {
       return (
         capture: null,
         message: 'Chưa thấy rõ hướng của lưỡi. Hãy chọn ảnh thấy toàn bộ lưỡi, từ gốc đến đầu.',
@@ -465,10 +506,12 @@ class OnnxTonguePostCaptureEvaluator {
       coatingColorEstimate: coatingColor,
     );
 
-    final capturedImage = confirmedSnapshot.uiImage?.clone();
+    final source = confirmedSnapshot.uiImage;
+    ui.Image? capturedImage;
     ui.Image? overlayImage;
+    ui.Image? rawOverlay;
     try {
-      if (capturedImage == null) {
+      if (source == null) {
         return ConfirmedTongueCapture(
           capturedImage: null,
           overlayImage: null,
@@ -477,22 +520,33 @@ class OnnxTonguePostCaptureEvaluator {
         );
       }
 
-      overlayImage = await TongueMaskVisualizer.renderOverlayImage(
+      final portrait = TonguePortrait.along(
+        source.width,
+        source.height,
+        confirmedMarks,
+      );
+      final upright = portrait.transform(modelOutput);
+      if (!portrait.upright(upright.gridFrame)) return null;
+      capturedImage = portrait.render(source);
+      rawOverlay = await TongueMaskVisualizer.renderOverlayImage(
         masks,
         partition: partition,
         showCoatingOverlay: true,
         showRegionTint: false,
       );
+      overlayImage = portrait.render(rawOverlay, overlay: true);
       return ConfirmedTongueCapture(
         capturedImage: capturedImage,
         overlayImage: overlayImage,
         coatingOnlyOverlayImage: null,
-        modelOutput: modelOutput,
+        modelOutput: upright,
       );
     } catch (_) {
       capturedImage?.dispose();
       overlayImage?.dispose();
       rethrow;
+    } finally {
+      rawOverlay?.dispose();
     }
   }
 

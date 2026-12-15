@@ -723,7 +723,7 @@ class CareScheduleRepository {
     }
 
     // 8. Nhắc lịch tái đánh giá AI để theo dõi cải thiện
-    final recheckDays = result.nextRecheckDays.clamp(3, 30);
+    final recheckDays = result.nextRecheckDays.clamp(1, 30);
     final recheckAt = nowDt
         .add(Duration(days: recheckDays))
         .millisecondsSinceEpoch;

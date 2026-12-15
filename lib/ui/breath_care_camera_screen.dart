@@ -1,4 +1,6 @@
 import 'dart:async';
+import 'dart:math' as math;
+import 'dart:ui' as ui;
 
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
@@ -11,16 +13,16 @@ import '../engine/vision/live_tongue_scan.dart';
 import '../engine/vision/onnx_tensor_runner.dart';
 import '../engine/vision/onnx_tongue_post_capture_evaluator.dart';
 import '../engine/vision/vision_types.dart';
+import '../engine/vision/tongue_portrait.dart';
 import '../model/questionnaire_models.dart';
 import 'components/screen_entrance.dart';
 import 'components/tongue_analyzed_canvas_overlay.dart';
 import 'theme/breath_care_theme.dart';
 
-enum CameraStage { guide, capture, analyzing, confirmation }
+enum CameraStage { guide, capture, analyzing, adjust, confirmation }
 
 class BreathCareCameraScreen extends StatefulWidget {
   final VoidCallback onBackToHome;
-  final VoidCallback? onReturnToCapture;
   final ValueChanged<RecognizedTongueCapture> onProceedToQuiz;
   final Future<XFile?> Function() pickPhoto;
   final Future<TongueRecognition> Function(Uint8List) recognizePhoto;
@@ -28,7 +30,6 @@ class BreathCareCameraScreen extends StatefulWidget {
   const BreathCareCameraScreen({
     super.key,
     required this.onBackToHome,
-    this.onReturnToCapture,
     required this.onProceedToQuiz,
     this.pickPhoto = _pickGalleryPhoto,
     this.recognizePhoto = OnnxTonguePostCaptureEvaluator.recognizePhoto,
@@ -48,6 +49,10 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
   static const _cameraChannel = MethodChannel('com.example.mobileapp/camera');
   CameraStage _stage = CameraStage.capture;
   RecognizedTongueCapture? _pendingCapture;
+  TongueLandmarks? _initialAxis;
+  bool _orientationChecked = false;
+  ui.Image? _unrecognized;
+  int _retryDegrees = 0;
   bool _markingAxis = false;
   bool _markPosteriorLine = false;
   NormalizedPoint? _secondPosterior;
@@ -96,6 +101,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     _closeCamera();
     _previousCameraWork = _cameraWork;
     _pendingCapture?.dispose();
+    _unrecognized?.dispose();
     super.dispose();
   }
 
@@ -446,13 +452,33 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         return;
       }
       if (outcome.capture case final capture? when capture.preview != null) {
-        setState(() {
-          _pendingCapture = capture;
-          _stage = CameraStage.confirmation;
-        });
+        _showConfirmation(capture);
         return;
       }
       outcome.capture?.dispose();
+      if (gallery && bytes.length >= 8) {
+        // A sideways import may fail before the model even produces a mask.
+        // Keep a bounded in-memory copy so the user can rotate and retry.
+        ui.Image? decoded;
+        try {
+          decoded = (await TonguePipelineRepository.decodeImageBytes(bytes)).$1;
+        } catch (_) {
+          // Invalid input still follows the existing camera error path.
+        }
+        if (!isCurrent()) {
+          decoded?.dispose();
+          return;
+        }
+        if (decoded != null) {
+          setState(() {
+            _unrecognized = decoded;
+            _retryDegrees = 0;
+            _photoIssue = outcome.message;
+            _stage = CameraStage.adjust;
+          });
+          return;
+        }
+      }
       _showPhotoIssue(outcome.message ?? 'Hãy chọn ảnh thấy rõ toàn bộ lưỡi.');
     } catch (error) {
       if (isCurrent()) {
@@ -471,7 +497,8 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
             _autoCapture = false;
           }
           if (!gallery && _stage != CameraStage.confirmation) _closeCamera();
-          if (_stage != CameraStage.confirmation) {
+          if (_stage != CameraStage.confirmation &&
+              _stage != CameraStage.adjust) {
             _stage = _stage == CameraStage.analyzing || _photoIssue != null
                 ? CameraStage.capture
                 : originalStage;
@@ -484,7 +511,102 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
 
   void _showPhotoIssue(String message) => setState(() => _photoIssue = message);
 
+  void _showConfirmation(RecognizedTongueCapture capture) {
+    _unrecognized?.dispose();
+    setState(() {
+      _unrecognized = null;
+      _initialAxis = capture.landmarks;
+      _orientationChecked = false;
+      _pendingCapture = capture;
+      _photoIssue = null;
+      _stage = CameraStage.confirmation;
+    });
+  }
+
+  Future<void> _retryRotatedPhoto() async {
+    final source = _unrecognized;
+    if (source == null || _isTakingPhoto) return;
+    final request = ++_photoRequest;
+    bool current() =>
+        mounted && _photoRequest == request && identical(source, _unrecognized);
+    setState(() => _isTakingPhoto = true);
+    ui.Image? rotated;
+    try {
+      rotated = TonguePortrait.rotate(
+        source.width,
+        source.height,
+        _retryDegrees * math.pi / 180,
+        portrait: false,
+      ).render(source);
+      final data = await rotated.toByteData(format: ui.ImageByteFormat.png);
+      if (!current()) return;
+      if (data == null) throw StateError('Ảnh trống');
+      final outcome = await widget.recognizePhoto(
+        data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes),
+      );
+      if (!current()) {
+        outcome.capture?.dispose();
+        return;
+      }
+      if (outcome.capture case final capture? when capture.preview != null) {
+        _showConfirmation(capture);
+      } else {
+        outcome.capture?.dispose();
+        _showPhotoIssue(
+          outcome.message ?? 'Chưa nhận diện được lưỡi. Hãy chọn ảnh khác.',
+        );
+      }
+    } catch (_) {
+      if (current()) {
+        _showPhotoIssue(
+          'Không thể nhận diện lại ảnh. Hãy thử hướng khác hoặc chọn ảnh mới.',
+        );
+      }
+    } finally {
+      rotated?.dispose();
+      if (mounted && request == _photoRequest) {
+        setState(() => _isTakingPhoto = false);
+      }
+    }
+  }
+
+  Future<void> _rotatePreview(int degrees) async {
+    final capture = _pendingCapture;
+    if (capture == null || _markingAxis || _aligningAxis) return;
+    setState(() {
+      _orientationChecked = false;
+      _aligningAxis = true;
+      _axisIssue = null;
+    });
+    RecognizedTongueCapture? next;
+    try {
+      next = degrees == 0
+          ? await capture.resetPreview(_initialAxis!)
+          : await capture.rotatePreview(degrees);
+    } catch (_) {
+      // Keep the previous valid preview available for manual correction.
+    }
+    if (!mounted || !identical(_pendingCapture, capture)) {
+      next?.dispose();
+      return;
+    }
+    setState(() {
+      _aligningAxis = false;
+      if (next == null) {
+        _axisIssue =
+            'Chưa thể xoay theo hướng này. Hãy chọn lại cuống và đầu lưỡi.';
+      } else {
+        _pendingCapture = next;
+      }
+    });
+    if (next != null) capture.dispose();
+  }
+
   void _showCaptureStage() {
+    _unrecognized?.dispose();
+    _unrecognized = null;
+    _initialAxis = null;
+    _orientationChecked = false;
     final discarded = _pendingCapture;
     setState(() {
       _pendingCapture = null;
@@ -497,7 +619,6 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
       _stage = CameraStage.capture;
     });
     discarded?.dispose();
-    widget.onReturnToCapture?.call();
     _openCamera();
   }
 
@@ -515,6 +636,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     setState(() {
       final start = !_markingAxis;
       _resetAxisEdit();
+      _orientationChecked = false;
       _markingAxis = start;
       _markPosteriorLine = start && posteriorLine;
     });
@@ -598,7 +720,12 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
 
   void _confirmPhoto() {
     final capture = _pendingCapture;
-    if (capture == null || _markingAxis) return;
+    if (capture == null ||
+        _markingAxis ||
+        _aligningAxis ||
+        !_orientationChecked) {
+      return;
+    }
     setState(() {
       _pendingCapture = null;
       _stage = CameraStage.capture;
@@ -697,113 +824,396 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
             ),
           ),
         ),
+        CameraStage.adjust => _buildRetryEditor(),
         CameraStage.confirmation => _buildPhotoConfirmation(_pendingCapture!),
       },
     ),
   );
 
-  Widget _buildPhotoConfirmation(RecognizedTongueCapture capture) {
-    final preview = capture.preview!;
-    return _buildDetailsStage(
-      title: 'Xác nhận ảnh',
-      onBack: _showCaptureStage,
-      contentInset: 8,
-      content: Column(
-        crossAxisAlignment: CrossAxisAlignment.stretch,
+  Widget _rotationTools({bool retry = false}) {
+    final busy = _aligningAxis || _isTakingPhoto;
+    return Material(
+      color: BreathCareColors.surfaceVariant,
+      borderRadius: BorderRadius.circular(14),
+      clipBehavior: Clip.antiAlias,
+      child: Row(
         children: [
-          const ListTile(
-            leading: Icon(
-              Icons.check_circle_outline,
-              color: BreathCareColors.primaryDark,
-            ),
-            title: Text('Đã nhận diện vùng lưỡi'),
-            subtitle: Text(
-              'Kiểm tra trục dọc theo rãnh giữa lưỡi. Lưới tự động dựa trên đường viền nhìn thấy.',
-            ),
-          ),
-          if (_markingAxis)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 10),
-              child: Text(
-                _aligningAxis
-                    ? 'Đang cập nhật mốc…'
-                    : _markedBase == null
-                    ? (_markPosteriorLine
-                          ? 'Chạm một đầu rãnh chữ V phía sau các nhú đài.'
-                          : 'Chạm vào giữa viền sau cùng của mặt lưng lưỡi nhìn thấy rõ.')
-                    : _markPosteriorLine && _secondPosterior == null
-                    ? 'Chạm đầu còn lại của rãnh chữ V.'
-                    : 'Chạm điểm tận cùng của chóp lưỡi.',
-                textAlign: TextAlign.center,
+          for (final (angle, icon, label, hint) in const [
+            (-90, Icons.rotate_left, '90°', 'Xoay trái 90°'),
+            (90, Icons.rotate_right, '90°', 'Xoay phải 90°'),
+            (180, Icons.sync, '180°', 'Xoay 180°'),
+            (-1, Icons.rotate_left, '1°', 'Chỉnh trái 1°'),
+            (1, Icons.rotate_right, '1°', 'Chỉnh phải 1°'),
+            (0, Icons.restore, 'Đặt lại', 'Khôi phục ảnh ban đầu'),
+          ])
+            Expanded(
+              child: Tooltip(
+                message: hint,
+                child: InkWell(
+                  key: ValueKey('turn-$angle'),
+                  onTap: busy
+                      ? null
+                      : () {
+                          if (retry) {
+                            setState(
+                              () => _retryDegrees = angle == 0
+                                  ? 0
+                                  : (_retryDegrees + angle) % 360,
+                            );
+                          } else {
+                            unawaited(_rotatePreview(angle));
+                          }
+                        },
+                  child: Container(
+                    height: 54,
+                    decoration: BoxDecoration(
+                      border: angle == -1 || angle == 0
+                          ? const Border(
+                              left: BorderSide(
+                                color: BreathCareColors.borderStrong,
+                              ),
+                            )
+                          : null,
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          icon,
+                          size: 22,
+                          color: busy ? Colors.grey : BreathCareColors.primary,
+                        ),
+                        Flexible(
+                          child: FittedBox(
+                            fit: BoxFit.scaleDown,
+                            child: Text(
+                              label,
+                              style: const TextStyle(
+                                fontSize: 12,
+                                fontWeight: FontWeight.w600,
+                              ),
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
               ),
-            ),
-          TongueAnalyzedCanvasOverlay(
-            image: preview.image,
-            enableLayerSettings: !_markingAxis && !_aligningAxis,
-            modelOutput: TongueSegmentationModelOutput(
-              contourPoints: preview.contourPoints,
-              gridFrame: _markingAxis ? const [] : preview.gridFrame,
-              dividerPolylines: _markingAxis ? const [] : preview.dividers,
-              regionCentroids: _markingAxis ? const {} : preview.regionCenters,
-            ),
-            showCoverage: false,
-            showBoundingBox: !_markingAxis,
-            posteriorEnd: _secondPosterior,
-            axisBase: _markingAxis ? _markedBaseOnPhoto : preview.base,
-            axisTip: _markingAxis ? null : preview.tip,
-            onPhotoTap: _markingAxis && !_aligningAxis ? _markAxisPoint : null,
-          ),
-          if (!_markingAxis)
-            const Padding(
-              padding: EdgeInsets.only(top: 10),
-              child: Text(
-                'A–C ở phía gốc · D–F ở phía đầu',
-                textAlign: TextAlign.center,
-              ),
-            ),
-          if (_axisIssue != null)
-            Padding(
-              padding: const EdgeInsets.only(top: 10),
-              child: Text(
-                _axisIssue!,
-                textAlign: TextAlign.center,
-                style: TextStyle(color: Theme.of(context).colorScheme.error),
-              ),
-            ),
-          if (preview.base != null && !_markingAxis) ...[
-            TextButton.icon(
-              onPressed: () => _toggleAxisEdit(posteriorLine: true),
-              icon: const Icon(Icons.grid_on_outlined),
-              label: const Text('Chọn hai đầu rãnh chữ V và chóp lưỡi'),
-            ),
-            const Text(
-              'Không thấy nhú đài? Dùng viền sau nhìn thấy và chóp lưỡi.',
-              textAlign: TextAlign.center,
-            ),
-          ],
-          if (preview.base != null)
-            TextButton(
-              onPressed: _aligningAxis ? null : _toggleAxisEdit,
-              child: Text(_markingAxis ? 'Hủy chọn điểm' : 'Chọn lại hai điểm'),
             ),
         ],
       ),
-      footer: Row(
-        children: [
-          Expanded(
-            child: OutlinedButton(
-              onPressed: _showCaptureStage,
-              child: const Text('Chụp lại'),
+    );
+  }
+
+  Widget _editorLayout({
+    required Widget photo,
+    required List<Widget> controls,
+    required Widget action,
+    required bool retry,
+  }) {
+    final tools = Material(
+      color: BreathCareColors.surface,
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(8, 6, 8, 4),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            ...controls,
+            Row(
+              children: [
+                Expanded(
+                  child: OutlinedButton(
+                    onPressed: _showCaptureStage,
+                    child: const FittedBox(
+                      fit: BoxFit.scaleDown,
+                      child: Text('Chụp lại'),
+                    ),
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Expanded(child: action),
+              ],
             ),
+          ],
+        ),
+      ),
+    );
+    final preview = Padding(
+      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+      child: photo,
+    );
+    return Material(
+      color: BreathCareColors.background,
+      child: Column(
+        children: [
+          _CameraTopBar(
+            title: 'Xác nhận ảnh',
+            caption: retry ? 'Chỉnh hướng ảnh' : 'Đã nhận diện vùng lưỡi',
+            onBack: _showCaptureStage,
           ),
-          const SizedBox(width: 12),
           Expanded(
-            child: FilledButton(
-              onPressed: _markingAxis ? null : _confirmPhoto,
-              child: const Text('Tiếp tục'),
+            child: SafeArea(
+              top: false,
+              child: LayoutBuilder(
+                builder: (context, size) {
+                  // Keep the photo in view even on short or landscape displays.
+                  if (size.maxWidth >= 530 && size.maxHeight < 440) {
+                    return Row(
+                      children: [
+                        Expanded(child: preview),
+                        SizedBox(
+                          width: size.maxWidth.clamp(600, 840) * .5,
+                          child: SingleChildScrollView(child: tools),
+                        ),
+                      ],
+                    );
+                  }
+                  return Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: BreathCareColors.maxContentWidth,
+                      ),
+                      child: Column(
+                        children: [
+                          Expanded(child: preview),
+                          ConstrainedBox(
+                            constraints: BoxConstraints(
+                              maxHeight: size.maxHeight * .65,
+                            ),
+                            child: SingleChildScrollView(child: tools),
+                          ),
+                        ],
+                      ),
+                    ),
+                  );
+                },
+              ),
             ),
           ),
         ],
+      ),
+    );
+  }
+
+  Widget _buildRetryEditor() {
+    final source = _unrecognized!;
+    final transform = TonguePortrait.rotate(
+      source.width,
+      source.height,
+      _retryDegrees * math.pi / 180,
+      portrait: false,
+    );
+    return _editorLayout(
+      retry: true,
+      photo: ClipRRect(
+        borderRadius: BorderRadius.circular(12),
+        child: ColoredBox(
+          color: BreathCareColors.textPrimary,
+          child: FittedBox(
+            fit: BoxFit.contain,
+            child: SizedBox(
+              width: transform.width.toDouble(),
+              height: transform.height.toDouble(),
+              child: OverflowBox(
+                minWidth: source.width.toDouble(),
+                maxWidth: source.width.toDouble(),
+                minHeight: source.height.toDouble(),
+                maxHeight: source.height.toDouble(),
+                child: Transform.rotate(
+                  angle: transform.angle,
+                  child: RawImage(image: source),
+                ),
+              ),
+            ),
+          ),
+        ),
+      ),
+      controls: [
+        Text(
+          _photoIssue ?? 'Chưa nhận diện được vùng lưỡi.',
+          textAlign: TextAlign.center,
+        ),
+        const Padding(
+          padding: EdgeInsets.symmetric(vertical: 6),
+          child: Text(
+            'Xoay ảnh để cuống lưỡi ở trên, đầu lưỡi ở dưới.',
+            textAlign: TextAlign.center,
+            style: TextStyle(fontSize: 13),
+          ),
+        ),
+        _rotationTools(retry: true),
+        if (_isTakingPhoto) const LinearProgressIndicator(),
+      ],
+      action: FilledButton(
+        onPressed: _isTakingPhoto ? null : _retryRotatedPhoto,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(_isTakingPhoto ? 'Đang xử lý…' : 'Nhận diện lại'),
+        ),
+      ),
+    );
+  }
+
+  Widget _landmarkTools() {
+    if (!_markingAxis) {
+      return Row(
+        children: [
+          for (final (line, label, icon) in const [
+            (false, '2 mốc · Cuống, chóp', Icons.straighten),
+            (true, '3 mốc · Rãnh V', Icons.grid_on_outlined),
+          ])
+            Expanded(
+              child: TextButton(
+                key: ValueKey(line ? 'axis-3' : 'axis-2'),
+                onPressed: _aligningAxis
+                    ? null
+                    : () => _toggleAxisEdit(posteriorLine: line),
+                style: TextButton.styleFrom(
+                  padding: const EdgeInsets.symmetric(horizontal: 4),
+                ),
+                child: FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Row(
+                    children: [
+                      Icon(icon, size: 17),
+                      const SizedBox(width: 4),
+                      Text(label, style: const TextStyle(fontSize: 13)),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+        ],
+      );
+    }
+    final step = _markedBase == null
+        ? 1
+        : _secondPosterior == null
+        ? 2
+        : 3;
+    final instruction = _markedBase == null
+        ? (_markPosteriorLine
+              ? 'Chạm một đầu rãnh chữ V phía sau các nhú đài.'
+              : 'Chạm vào giữa viền sau cùng của mặt lưng lưỡi nhìn thấy rõ.')
+        : _markPosteriorLine && _secondPosterior == null
+        ? 'Chạm đầu còn lại của rãnh chữ V.'
+        : 'Chạm điểm tận cùng của chóp lưỡi.';
+    return Column(
+      children: [
+        Row(
+          children: [
+            Text(
+              '$step/${_markPosteriorLine ? 3 : 2}',
+              style: const TextStyle(
+                fontWeight: FontWeight.w700,
+                color: BreathCareColors.primary,
+              ),
+            ),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Semantics(
+                liveRegion: true,
+                child: Text(instruction, style: const TextStyle(fontSize: 14)),
+              ),
+            ),
+          ],
+        ),
+        Row(
+          children: [
+            Expanded(
+              child: TextButton(
+                onPressed: _aligningAxis || _markedBase == null
+                    ? null
+                    : () => setState(() {
+                        if (_secondPosterior != null) {
+                          _secondPosterior = null;
+                        } else {
+                          _markedBase = null;
+                          _markedBaseOnPhoto = null;
+                        }
+                        _axisIssue = null;
+                      }),
+                child: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Lùi một mốc'),
+                ),
+              ),
+            ),
+            Expanded(
+              child: TextButton(
+                onPressed: _aligningAxis ? null : _toggleAxisEdit,
+                child: const FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: Text('Hủy chọn điểm'),
+                ),
+              ),
+            ),
+          ],
+        ),
+      ],
+    );
+  }
+
+  Widget _buildPhotoConfirmation(RecognizedTongueCapture capture) {
+    final preview = capture.preview!;
+    return _editorLayout(
+      retry: false,
+      photo: TongueAnalyzedCanvasOverlay(
+        image: preview.image,
+        zoomToTongue: true,
+        fitEditor: true,
+        enableLayerSettings: !_markingAxis && !_aligningAxis,
+        modelOutput: TongueSegmentationModelOutput(
+          contourPoints: preview.contourPoints,
+          gridFrame: _markingAxis ? const [] : preview.gridFrame,
+          dividerPolylines: _markingAxis ? const [] : preview.dividers,
+          regionCentroids: _markingAxis ? const {} : preview.regionCenters,
+        ),
+        showCoverage: false,
+        showBoundingBox: !_markingAxis,
+        posteriorEnd: _secondPosterior,
+        axisBase: _markingAxis ? _markedBaseOnPhoto : preview.base,
+        axisTip: _markingAxis ? null : preview.tip,
+        onPhotoTap: _markingAxis && !_aligningAxis ? _markAxisPoint : null,
+      ),
+      controls: [
+        if (_aligningAxis) const LinearProgressIndicator(),
+        if (_axisIssue != null)
+          Text(
+            _axisIssue!,
+            textAlign: TextAlign.center,
+            style: TextStyle(color: Theme.of(context).colorScheme.error),
+          ),
+        if (!_markingAxis) _rotationTools(),
+        if (preview.base != null) _landmarkTools(),
+        if (!_markingAxis)
+          CheckboxListTile(
+            key: const ValueKey('confirm-tongue-direction'),
+            contentPadding: EdgeInsets.zero,
+            dense: true,
+            controlAffinity: ListTileControlAffinity.leading,
+            title: const FittedBox(
+              fit: BoxFit.scaleDown,
+              alignment: Alignment.centerLeft,
+              child: Text(
+                'Cuống ở trên · Chóp ở dưới',
+                style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
+              ),
+            ),
+            value: _orientationChecked,
+            onChanged: _aligningAxis
+                ? null
+                : (value) =>
+                      setState(() => _orientationChecked = value == true),
+          ),
+      ],
+      action: FilledButton(
+        onPressed: _markingAxis || _aligningAxis || !_orientationChecked
+            ? null
+            : _confirmPhoto,
+        child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Tiếp tục')),
       ),
     );
   }
@@ -812,8 +1222,6 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     required String title,
     required VoidCallback onBack,
     required Widget content,
-    Widget? footer,
-    double contentInset = 14,
   }) => Container(
     color: BreathCareColors.background,
     child: Column(
@@ -827,25 +1235,12 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                 maxWidth: BreathCareColors.maxContentWidth,
               ),
               child: SingleChildScrollView(
-                padding: EdgeInsets.symmetric(
-                  horizontal: contentInset,
-                  vertical: 8,
-                ),
+                padding: EdgeInsets.symmetric(horizontal: 14, vertical: 8),
                 child: content,
               ),
             ),
           ),
         ),
-        if (footer != null)
-          ConstrainedBox(
-            constraints: const BoxConstraints(
-              maxWidth: BreathCareColors.maxContentWidth,
-            ),
-            child: Padding(
-              padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
-              child: footer,
-            ),
-          ),
       ],
     ),
   );
@@ -1434,7 +1829,12 @@ class _CameraTopBar extends StatelessWidget {
   final String title;
   final VoidCallback onBack;
 
-  const _CameraTopBar({required this.title, required this.onBack});
+  final String caption;
+  const _CameraTopBar({
+    required this.title,
+    required this.onBack,
+    this.caption = 'BREATHCARE',
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -1481,21 +1881,27 @@ class _CameraTopBar extends StatelessWidget {
                     child: Column(
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
-                        const Text(
-                          'BREATHCARE',
-                          style: TextStyle(
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.bold,
-                            color: BreathCareColors.primary,
-                            letterSpacing: 0.8,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            caption,
+                            style: const TextStyle(
+                              fontSize: 10.5,
+                              fontWeight: FontWeight.bold,
+                              color: BreathCareColors.primary,
+                              letterSpacing: 0.8,
+                            ),
                           ),
                         ),
-                        Text(
-                          title,
-                          style: const TextStyle(
-                            fontSize: 16,
-                            fontWeight: FontWeight.w600,
-                            color: BreathCareColors.textPrimary,
+                        FittedBox(
+                          fit: BoxFit.scaleDown,
+                          child: Text(
+                            title,
+                            style: const TextStyle(
+                              fontSize: 16,
+                              fontWeight: FontWeight.w600,
+                              color: BreathCareColors.textPrimary,
+                            ),
                           ),
                         ),
                       ],

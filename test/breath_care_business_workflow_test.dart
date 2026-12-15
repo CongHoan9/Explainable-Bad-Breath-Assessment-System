@@ -424,7 +424,7 @@ void main() {
   });
 
   test(
-    'Tongue preview preserves original pixels and A–F coordinates',
+    'Portrait preview rotates pixels and A–F coordinates together',
     () async {
       const width = 224;
       const height = 160;
@@ -502,22 +502,42 @@ void main() {
         );
         addTearDown(image.dispose);
         addTearDown(preview.dispose);
-        expect(preview.image.width, width);
-        expect(preview.image.height, height);
-        expect(preview.contourPoints, contour.normalizedPoints);
-        expect(preview.dividers, guides.dividerPolylines);
+        expect(preview.image.height, greaterThan(preview.image.width));
+        expect(preview.base!.x, closeTo(preview.tip!.x, 1e-9));
+        expect(preview.base!.y, lessThan(preview.tip!.y));
+        expect(
+          preview.gridFrame.first.x,
+          closeTo(preview.gridFrame.last.x, 1e-9),
+        );
+        for (final col in ['AD', 'BE', 'CF']) {
+          expect(
+            preview.regionCenters[col[0]]!.y,
+            lessThan(preview.regionCenters[col[1]]!.y),
+          );
+        }
+        expect(preview.contourPoints.length, contour.normalizedPoints.length);
+        expect(preview.dividers.length, guides.dividerPolylines.length);
         final restoredBase = preview.sourcePoint(preview.base!);
         final restoredTip = preview.sourcePoint(preview.tip!);
         expect(restoredBase.x, closeTo(landmarks.base.x, 1e-9));
         expect(restoredBase.y, closeTo(landmarks.base.y, 1e-9));
         expect(restoredTip.x, closeTo(landmarks.tip.x, 1e-9));
         expect(restoredTip.y, closeTo(landmarks.tip.y, 1e-9));
-        final originalBytes = await image.toByteData();
-        final previewBytes = await preview.image.toByteData();
-        expect(
-          previewBytes!.buffer.asUint8List(),
-          originalBytes!.buffer.asUint8List(),
-        );
+        final rgba = (await preview.image.toByteData(
+          format: ui.ImageByteFormat.rawRgba,
+        ))!;
+        final red = <int>[], green = <int>[];
+        for (var i = 0; i < rgba.lengthInBytes; i += 4) {
+          if (rgba.getUint8(i) > 230 && rgba.getUint8(i + 1) < 25) {
+            red.add(i ~/ 4 ~/ preview.image.width);
+          }
+          if (rgba.getUint8(i + 1) > 230 && rgba.getUint8(i) < 25) {
+            green.add(i ~/ 4 ~/ preview.image.width);
+          }
+        }
+        expect(red.length, greaterThan(30));
+        expect(green.length, greaterThan(30));
+        expect(red.last, lessThan(green.first));
       }
     },
   );
@@ -966,8 +986,10 @@ void main() {
       expect(preview.contour.normalizedPoints, isNotEmpty);
       expect(preview.capturedImage!.width, width);
       expect(preview.capturedImage!.height, height);
-      expect(preview.preview!.image.width, width);
-      expect(preview.preview!.image.height, height);
+      expect(
+        preview.preview!.image.height,
+        greaterThan(preview.preview!.image.width),
+      );
       expect(preview.snapshot.analysis.partition, isNull);
       expect(preview.snapshot.analysis.masks!.labels, isNot(contains(2)));
       expect(qualityInputs, isEmpty);

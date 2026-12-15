@@ -66,6 +66,49 @@ class AssessmentHistorySummary {
   }
 }
 
+/// The clock starts on the local date of a completed full assessment.
+/// Follow-ups provide the latest comparison without moving the deadline.
+class QuestionnaireCycle {
+  static const lengthDays = 15;
+  const QuestionnaireCycle._(this.latest, this.nextFullDate, this.daysLeft);
+
+  final AssessmentHistorySummary? latest;
+  final DateTime? nextFullDate;
+  final int daysLeft;
+
+  AssessmentHistorySummary? get previous => daysLeft > 0 ? latest : null;
+
+  factory QuestionnaireCycle.forPerson(
+    AssessmentPerson person,
+    Iterable<AssessmentHistorySummary> history, {
+    DateTime? now,
+  }) {
+    final today = (now ?? DateTime.now()).toLocal();
+    final cutoff = today.millisecondsSinceEpoch;
+    AssessmentHistorySummary? latest;
+    AssessmentHistorySummary? baseline;
+    final key = person.key;
+    for (final visit in history) {
+      if (visit.timestamp > cutoff || visit.person?.key != key) continue;
+      if (latest == null || visit.timestamp > latest.timestamp) latest = visit;
+      if (!visit.isFollowUp &&
+          (baseline == null || visit.timestamp > baseline.timestamp)) {
+        baseline = visit;
+      }
+    }
+    if (baseline == null) return QuestionnaireCycle._(latest, null, 0);
+    final start = DateTime.fromMillisecondsSinceEpoch(baseline.timestamp);
+    final due = DateTime(start.year, start.month, start.day + lengthDays);
+    // Count calendar days even when a daylight saving change intervenes.
+    final days = DateTime.utc(
+      due.year,
+      due.month,
+      due.day,
+    ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
+    return QuestionnaireCycle._(latest, due, days.clamp(0, lengthDays));
+  }
+}
+
 class AssessmentHistoryItem extends AssessmentHistorySummary {
   final FullAssessmentResult fullResult;
 

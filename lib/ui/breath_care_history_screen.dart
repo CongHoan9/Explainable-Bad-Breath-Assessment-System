@@ -398,6 +398,10 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
                 }
                 if (canCompare) {
                   return _ProgressTrendCard(
+                    cycle: QuestionnaireCycle.forPerson(
+                      visible.first.person!,
+                      _historyList,
+                    ),
                     trend: AssessmentHistoryRepository.instance
                         .calculateProgressTrend(items: visible),
                   );
@@ -448,10 +452,15 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
 
 class _ProgressTrendCard extends StatelessWidget {
   final AssessmentProgressTrend trend;
-  const _ProgressTrendCard({required this.trend});
+  final QuestionnaireCycle cycle;
+  const _ProgressTrendCard({required this.trend, required this.cycle});
 
   @override
   Widget build(BuildContext context) {
+    final date = cycle.nextFullDate;
+    final cycleLabel = date == null || cycle.daysLeft == 0
+        ? 'Đã đến kỳ đánh giá đầy đủ'
+        : 'Đánh giá đầy đủ tiếp theo vào ${date.day}/${date.month}/${date.year}';
     final difference =
         (trend.currentCoveragePercentage - trend.baselineCoveragePercentage)
             .round();
@@ -464,7 +473,7 @@ class _ProgressTrendCard extends StatelessWidget {
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
-          '${trend.currentCoveragePercentage.toStringAsFixed(1)}% gần nhất · ${trend.totalAssessments} lần đánh giá',
+          '${trend.currentCoveragePercentage.toStringAsFixed(1)}% gần nhất · ${trend.totalAssessments} lần đánh giá\n$cycleLabel',
           style: const TextStyle(fontSize: 12),
         ),
         children: [
@@ -548,6 +557,15 @@ class _HistoryItemCard extends StatelessWidget {
                       ),
                     ),
                     const SizedBox(height: 3),
+                    if (item.person != null)
+                      Text(
+                        item.isFollowUp ? 'Theo dõi' : 'Đánh giá đầy đủ',
+                        style: const TextStyle(
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                          color: BreathCareColors.primary,
+                        ),
+                      ),
                     Text(
                       item.severityTitle,
                       maxLines: 1,

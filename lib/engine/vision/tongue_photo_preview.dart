@@ -3,10 +3,12 @@ import 'dart:ui' as ui;
 import '../../model/questionnaire_models.dart';
 import 'tongue_mask_visualizer.dart';
 import 'vision_types.dart';
+import 'tongue_portrait.dart';
 
-/// Preview and guides in the original photo coordinate system.
+/// Upright preview with a reversible mapping to the original pixel mask.
 class TonguePhotoPreview {
   final ui.Image image;
+  final TonguePortrait? portrait;
   final List<NormalizedPoint> contourPoints;
   final NormalizedPoint? base;
   final NormalizedPoint? tip;
@@ -16,6 +18,7 @@ class TonguePhotoPreview {
 
   const TonguePhotoPreview({
     required this.image,
+    this.portrait,
     required this.contourPoints,
     this.base,
     this.tip,
@@ -30,20 +33,23 @@ class TonguePhotoPreview {
     TongueLandmarks axis, {
     required RegionDividerGeometry guides,
   }) {
-    NormalizedPoint normalize(PixelPoint p) =>
-        NormalizedPoint(p.x / source.width, p.y / source.height);
+    final view = TonguePortrait.along(source.width, source.height, axis);
     return TonguePhotoPreview(
-      image: source.clone(),
-      contourPoints: contour.normalizedPoints,
-      base: normalize(axis.base),
-      tip: normalize(axis.tip),
-      dividers: guides.dividerPolylines,
-      gridFrame: guides.gridFrame,
-      regionCenters: guides.regionCentroids,
+      image: view.render(source),
+      portrait: view,
+      contourPoints: view.line(contour.normalizedPoints),
+      base: view.project(axis.base),
+      tip: view.project(axis.tip),
+      dividers: guides.dividerPolylines.map(view.line).toList(),
+      gridFrame: view.line(guides.gridFrame),
+      regionCenters: guides.regionCentroids.map(
+        (k, p) => MapEntry(k, view.point(p)),
+      ),
     );
   }
 
   PixelPoint sourcePoint(NormalizedPoint point) =>
+      portrait?.inverse(point) ??
       PixelPoint(point.x * image.width, point.y * image.height);
 
   void dispose() => image.dispose();

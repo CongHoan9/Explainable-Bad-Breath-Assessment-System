@@ -8,6 +8,7 @@ import 'package:mobileapp/data/weighted_questionnaire.dart';
 import 'package:mobileapp/engine/weighted_assessment.dart';
 import 'package:mobileapp/model/assessment_person.dart';
 import 'package:mobileapp/model/questionnaire_models.dart';
+import 'package:mobileapp/ui/breath_care_history_screen.dart';
 import 'package:mobileapp/ui/breath_care_quiz_screen.dart';
 import 'package:mobileapp/ui/breath_care_result_screen.dart';
 
@@ -81,48 +82,263 @@ void main() {
   final full = WeightedQuestionnaire.questions;
   final repeat = WeightedQuestionnaire.followUpQuestions;
 
-  testWidgets('at day 14 the primary action switches to follow-up', (
+  test(
+    'SQLite starts a new cycle on day 15, independently for each person',
+    () async {
+      final db = await BreathCareDatabase.openInMemory();
+      addTearDown(db.close);
+      final repo = AssessmentHistoryRepository.withDatabase(db);
+      DateTime day(int n, [int h = 0]) => DateTime(2026, 12, 22 + n, h);
+      Future<QuestionnaireCycle> cycle(AssessmentPerson person, int n) =>
+          repo.cycleFor(person, now: day(n));
+      expect((await cycle(owner, 0)).previous, isNull);
+      final first = initial(65, {});
+      await repo.saveAssessmentAsync(
+        first,
+        person: owner,
+        timestamp: day(0, 21).millisecondsSinceEpoch,
+      );
+      expect((await cycle(owner, 0)).previous, isNull); // future record
+      expect(
+        (await repo.cycleFor(owner, now: day(0, 22))).previous!.id,
+        first.id,
+      );
+      expect((await cycle(relative, 1)).previous, isNull);
+      final other = initial(40, {});
+      await repo.saveAssessmentAsync(
+        other,
+        person: relative,
+        timestamp: day(7).millisecondsSinceEpoch,
+      );
+      final previous = (await cycle(owner, 13)).previous!;
+      final visit = follow({}, previous: previous);
+      await repo.saveAssessmentAsync(
+        visit,
+        person: owner,
+        timestamp: day(13).millisecondsSinceEpoch,
+      );
+      // Rebuild the compact index from encrypted data without losing the
+      // type of a visit or the family member ID.
+      await (await db.database).update(BreathCareSchema.tableAssessments, {
+        'history_summary': null,
+      });
+      final last = await cycle(owner, 14);
+      expect(last.previous!.isFollowUp, isTrue);
+      expect(last.previous!.baselinePosteriorCoverage, 65);
+      expect(last.previous!.id, visit.id);
+      expect(last.daysLeft, 1);
+      expect(last.nextFullDate, day(15));
+      final result = WeightedAssessment.evaluate(
+        person: owner,
+        previous: last.previous,
+        daysUntilFull: last.daysLeft,
+        tongue: const TongueSegmentationModelOutput(),
+        answers: {},
+      );
+      expect(result.nextRecheckDays, 1);
+      expect((await cycle(owner, 15)).previous, isNull);
+      expect((await cycle(relative, 15)).previous!.id, other.id);
+      expect((await cycle(owner, 16)).previous, isNull);
+      final newBase = initial(12, {});
+      await repo.saveAssessmentAsync(
+        newBase,
+        person: owner,
+        timestamp: day(16).millisecondsSinceEpoch,
+      );
+      final fresh = await cycle(owner, 17);
+      expect(fresh.previous!.id, newBase.id);
+      expect(fresh.previous!.baselinePosteriorCoverage, 12);
+      expect(fresh.nextFullDate, day(31));
+      await repo.deleteAssessmentAsync(newBase.id);
+      expect((await cycle(owner, 17)).previous, isNull);
+      expect((await cycle(relative, 17)).previous!.id, other.id);
+    },
+  );
+
+  test(
+    'manual guest identity ignores spaces and case and separates relationships',
+    () {
+      AssessmentPerson guest(String name, String relationship) =>
+          AssessmentPerson(
+            name: name,
+            relationship: relationship,
+            isSelf: false,
+            ageGroup: '',
+            gender: 'unspecified',
+            confirmedAt: 1,
+          );
+      final a = guest('Lê   An', ' Mẹ ');
+      final b = guest('lê an', 'mẹ');
+      expect(a.key, b.key);
+      expect(a.filterKey, b.filterKey);
+      expect(a.key, isNot(guest('Lê An', 'Chị').key));
+      expect(a.key, isNot(relative.key));
+    },
+  );
+  testWidgets('history shows the two visit types and the original due date', (
     tester,
   ) async {
-    for (final days in [13, 14]) {
-      final record = AssessmentHistorySummary(
-        id: 'old',
-        timestamp: DateTime.now()
-            .subtract(Duration(days: days))
-            .millisecondsSinceEpoch,
-        severityLevel: 0,
-        severityTitle: '',
-        averageCoveragePercentage: 10,
-        primaryCause: '',
+    late BreathCareDatabase db;
+    final now = DateTime.now();
+    final start = DateTime(now.year, now.month, now.day - 10);
+    final due = DateTime(start.year, start.month, start.day + 15);
+    await tester.runAsync(() async {
+      db = await BreathCareDatabase.openInMemory();
+      BreathCareDatabase.setTestInstance(db);
+      final repo = AssessmentHistoryRepository.instance;
+      final base = await repo.saveAssessmentAsync(
+        initial(65, {}),
         person: owner,
+        timestamp: start.millisecondsSinceEpoch,
       );
-      bool? picked;
+      await repo.saveAssessmentAsync(
+        follow({}, previous: base),
+        person: owner,
+        timestamp: now.millisecondsSinceEpoch,
+      );
+    });
+    try {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
-            body: Builder(
-              builder: (context) => TextButton(
-                onPressed: () async {
-                  picked = await chooseQuestionnaire(context, record);
-                },
-                child: const Text('Chọn'),
-              ),
+            body: BreathCareHistoryScreen(
+              onSelectAssessment: (_) async {},
+              onStartNewAssessment: () {},
             ),
           ),
         ),
       );
-      await tester.tap(find.text('Chọn'));
+      await tester.runAsync(
+        () => Future<void>.delayed(const Duration(milliseconds: 150)),
+      );
       await tester.pumpAndSettle();
-      await tester.tap(
-        find.widgetWithText(
-          FilledButton,
-          days == 14 ? 'Bảng hỏi quay lại' : 'Bảng hỏi đầy đủ',
+      expect(find.text('Đánh giá đầy đủ'), findsOneWidget);
+      expect(find.text('Theo dõi'), findsOneWidget);
+      expect(
+        find.textContaining(
+          'Đánh giá đầy đủ tiếp theo vào ${due.day}/${due.month}/${due.year}',
+        ),
+        findsOneWidget,
+      );
+      expect(tester.takeException(), isNull);
+    } finally {
+      await tester.pumpWidget(const SizedBox());
+      await tester.runAsync(db.close);
+      BreathCareDatabase.resetSingleton();
+    }
+  });
+  for (final (form, scale) in [(full, 1.2), (repeat, 1.2), (full, 2.0)]) {
+    testWidgets(
+      'summary has ${form.length} numbered squares on a compact phone at $scale',
+      (tester) async {
+        tester.view.physicalSize = const Size(320, 568);
+        tester.view.devicePixelRatio = 1;
+        addTearDown(tester.view.reset);
+        await tester.pumpWidget(
+          MaterialApp(
+            builder: (context, child) => MediaQuery(
+              data: MediaQuery.of(context)
+                  .copyWith(textScaler: TextScaler.linear(scale)),
+              child: child!,
+            ),
+            home: Scaffold(
+              body: BreathCareQuizScreen(
+                questions: form,
+                onBack: () {},
+                onCompleteQuiz: (_) {},
+                assessedPersonLabel: 'An · Chính chủ',
+              ),
+            ),
+          ),
+        );
+        await tester.pumpAndSettle();
+        await tester.tap(find.byKey(const ValueKey('quiz_header_summary')));
+        await tester.pumpAndSettle();
+        for (int i = 1; i <= form.length; i++) {
+          final tile = find.byKey(ValueKey('quiz_summary_q_$i'));
+          expect(
+            find.descendant(of: tile, matching: find.text('$i')),
+            findsOneWidget,
+          );
+          final size = tester.getSize(tile);
+          expect(size.width, closeTo(size.height, .01));
+          expect(size.width, greaterThanOrEqualTo(48));
+        }
+        final last = find.byKey(ValueKey('quiz_summary_q_${form.length}'));
+        await tester.ensureVisible(last);
+        await tester.tap(last);
+        await tester.pumpAndSettle();
+        expect(
+          find.text('Câu hỏi ${form.length} / ${form.length}'),
+          findsOneWidget,
+        );
+        expect(tester.takeException(), isNull);
+      },
+    );
+  }
+
+  testWidgets(
+    'Next skips complete answers, wraps to missing details and returns to the grid',
+    (tester) async {
+      final form = full.take(5).toList();
+      Map<String, Set<String>>? submitted;
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: BreathCareQuizScreen(
+              questions: form,
+              onBack: () {},
+              onCompleteQuiz: (value) => submitted = value,
+            ),
+          ),
         ),
       );
       await tester.pumpAndSettle();
-      expect(picked, days == 14);
-    }
-  });
+      Future<void> tap(Finder f) async {
+        await tester.ensureVisible(f);
+        await tester.tap(f);
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> key(String id) => tap(find.byKey(ValueKey(id)));
+      Future<void> answer(int n) =>
+          tap(find.text(form[n - 1].luachon.first.noidung));
+      await answer(1);
+      await key('quiz_next_btn');
+      await tap(find.text('Khác, ghi rõ')); // 2 is missing its required detail.
+      await key('quiz_next_btn');
+      await answer(3);
+      await key('quiz_next_btn');
+      await key('quiz_next_btn'); // skip 4
+      await answer(5);
+      await key('quiz_header_summary');
+      expect(find.text('Còn 2 câu chưa hoàn tất'), findsOneWidget);
+      expect(find.text('Trả lời câu 2'), findsOneWidget);
+      expect(find.byKey(const ValueKey('quiz_submit_btn')), findsNothing);
+      await key(
+        'quiz_summary_q_5',
+      ); // reviewing a complete answer must preserve it
+      await key('quiz_next_btn');
+      expect(find.text('Câu hỏi 2 / 5'), findsOneWidget);
+      await tester.enterText(
+        find.byKey(const ValueKey('BC_Q2_other')),
+        'Thông tin bổ sung',
+      );
+      await tester.pumpAndSettle();
+      await key('quiz_next_btn');
+      expect(find.text('Câu hỏi 4 / 5'), findsOneWidget);
+      await answer(4);
+      await tap(find.text('Xem bảng tổng hợp'));
+      expect(find.text('Đã trả lời đủ 5/5 câu'), findsOneWidget);
+      await key('quiz_summary_q_3');
+      await tap(find.text('Xem bảng tổng hợp'));
+      await key('quiz_submit_btn');
+      expect(submitted, hasLength(5));
+      expect(submitted!['BC_Q2'], {'other'});
+      expect(tester.takeException(), isNull);
+    },
+  );
+
   testWidgets('first survey requires each detail and removes stale answers', (
     tester,
   ) async {
@@ -134,7 +350,7 @@ void main() {
       ),
     );
     await tester.pumpAndSettle();
-    expect(find.text('BẢNG HỎI LẦN ĐẦU'), findsOneWidget);
+    expect(find.text('BẢNG CÂU HỎI'), findsOneWidget);
     Future<void> tap(Finder item) async {
       await tester.ensureVisible(item);
       await tester.tap(item);
@@ -160,7 +376,7 @@ void main() {
     expect(find.text('ngủ ít'), findsNothing);
     expect(find.text('Đã chọn (0)'), findsOneWidget);
   });
-  test('all written questions, exclusive choices and brush skips', () {
+  test('fixed form sizes and explicit non-applicable brush choices', () {
     expect(full.length, 17);
     expect(repeat.length, 13);
     for (final q in [...full, ...repeat]) {
@@ -179,14 +395,17 @@ void main() {
     final skipped = WeightedQuestionnaire.visible(full, {
       'BC_Q7': {'none'},
     });
-    expect(skipped, hasLength(14));
-    expect(skipped[7].id, 'BC_Q11');
-    expect(
-      WeightedQuestionnaire.visible(repeat, {
-        'BC_R9': {'none'},
-      })[9].id,
-      'BC_R11',
-    );
+    expect(skipped.map((q) => q.id), full.map((q) => q.id));
+    for (final question in skipped.skip(7).take(3)) {
+      expect(question.luachon.single.id, 'notApplicable');
+      expect(question.isComplete({'notApplicable'}, null), isTrue);
+    }
+    final followUp = WeightedQuestionnaire.visible(repeat, {
+      'BC_R9': {'none'},
+    });
+    expect(followUp.map((q) => q.id), repeat.map((q) => q.id));
+    expect(followUp[9].luachon.single.id, 'notApplicable');
+    expect(repeat[9].isComplete({'notApplicable'}, null), isFalse);
   });
   test('one score per group and two independent missing tools', () {
     expect(
@@ -369,7 +588,7 @@ void main() {
       );
       expect(follow({4: 'unknown'}).severityTitle, 'Chưa rõ tiến triển');
       expect(follow({7: 'lesion'}).hasRedFlag, isTrue);
-      expect(follow({7: 'lesion'}).nextRecheckDays, 14);
+      expect(follow({7: 'lesion'}).nextRecheckDays, 15);
       expect(
         follow({11: 'dryMed'}).treatmentAdviceSteps.join(),
         contains('Không tự ý'),
@@ -450,7 +669,7 @@ void main() {
     expect(tester.takeException(), isNull);
   });
   testWidgets(
-    'branch of follow-up quiz can be changed, skipped answer cleared, submit 12 answers',
+    'changing brush answer invalidates old choice and submits 13 answers',
     (tester) async {
       tester.view.physicalSize = const Size(390, 840);
       tester.view.devicePixelRatio = 1;
@@ -469,7 +688,7 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('BẢNG HỎI QUAY LẠI'), findsOneWidget);
+      expect(find.text('BẢNG CÂU HỎI'), findsOneWidget);
       Future<void> tap(Finder f) async {
         await tester.ensureVisible(f);
         await tester.tap(f);
@@ -480,11 +699,15 @@ void main() {
       await tap(find.text(repeat[9].luachon.first.noidung));
       await tap(find.byKey(const ValueKey('quiz_header_q_1')));
       for (final q in repeat) {
-        if (q.id == 'BC_R10') continue;
+        if (q.id == 'BC_R10') {
+          expect(find.text('Đã chọn (9)'), findsOneWidget);
+        }
         await tap(
           find.text(
             q.id == 'BC_R9'
                 ? 'Không sử dụng bàn chải'
+                : q.id == 'BC_R10'
+                ? 'Không áp dụng vì không dùng bàn chải'
                 : q.luachon.first.noidung,
           ),
         );
@@ -493,8 +716,8 @@ void main() {
         );
       }
       await tap(find.byKey(const ValueKey('quiz_submit_btn')));
-      expect(result, hasLength(12));
-      expect(result, isNot(contains('BC_R10')));
+      expect(result, hasLength(13));
+      expect(result!['BC_R10'], {'notApplicable'});
       expect(tester.takeException(), isNull);
     },
   );

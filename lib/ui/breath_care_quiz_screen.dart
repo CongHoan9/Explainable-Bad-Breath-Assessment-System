@@ -1,48 +1,9 @@
 import 'package:material_ui/material_ui.dart';
 
 import '../data/weighted_questionnaire.dart';
-import '../data/history/assessment_history_models.dart';
 import '../model/questionnaire_models.dart';
 import 'components/screen_entrance.dart';
 import 'theme/breath_care_theme.dart';
-
-/// Sau 14 ngày ưu tiên theo dõi. Người dùng vẫn có thể khai lại toàn bộ.
-Future<bool?> chooseQuestionnaire(
-  BuildContext context,
-  AssessmentHistorySummary previous,
-) {
-  final days = DateTime.now()
-      .difference(DateTime.fromMillisecondsSinceEpoch(previous.timestamp))
-      .inDays;
-  final due = days >= 14;
-  return showDialog<bool>(
-    context: context,
-    builder: (context) => AlertDialog(
-      title: Text('Đánh giá cho ${previous.person!.name}'),
-      content: SingleChildScrollView(
-        child: Text(
-          [
-            'Lần gần nhất lúc ${previous.formattedDate}.',
-            due
-                ? 'Đã đến mốc theo dõi. Bảng hỏi quay lại giúp so sánh ảnh và ghi nhận những thay đổi.'
-                : 'Mốc theo dõi là sau 14 ngày. Bạn có thể cập nhật sớm hoặc làm lại bảng hỏi đầy đủ.',
-            'Chọn bảng đầy đủ nếu muốn tính lại điểm nguy cơ trên thang 100.',
-          ].join('\n\n'),
-        ),
-      ),
-      actions: [
-        TextButton(
-          onPressed: () => Navigator.pop(context, !due),
-          child: Text(due ? 'Làm lại bảng đầy đủ' : 'Theo dõi sớm'),
-        ),
-        FilledButton(
-          onPressed: () => Navigator.pop(context, due),
-          child: Text(due ? 'Bảng hỏi quay lại' : 'Bảng hỏi đầy đủ'),
-        ),
-      ],
-    ),
-  );
-}
 
 /// Logic chọn / bỏ chọn đáp án tuân thủ luật độc quyền và số câu tối đa
 Set<String> toggleSelection({
@@ -78,12 +39,7 @@ Set<String> toggleSelection({
   return result;
 }
 
-/// Màn hình Bảng câu hỏi đánh giá yếu tố nguy cơ lâm sàng (BreathCare Quiz Screen)
-/// Cải tiến theo kết quả thảo luận:
-/// 1. Cho phép nhấn "Câu tiếp theo" tự do (không chặn khi tạm bỏ qua câu hỏi).
-/// 2. Thanh danh sách trên Header hiển thị rõ câu đã chọn / câu chưa chọn và cho phép nhảy câu.
-/// 3. Bảng tổng hợp toàn bộ câu hỏi & đáp án đã chọn khi qua câu hỏi cuối cùng.
-/// 4. Bắt buộc chọn đủ tất cả câu hỏi hợp lệ — nếu thiếu, nút Gửi (Submit) bị vô hiệu hóa.
+/// Direct jumps allow review. Forward navigation visits only incomplete items.
 class BreathCareQuizScreen extends StatefulWidget {
   final List<Question>? questions;
   final VoidCallback onBack;
@@ -135,10 +91,12 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
     );
     _updateDetail(question);
     _questions = WeightedQuestionnaire.visible(_form, _answersState);
-    for (final hidden in _form.where((q) => !_questions.contains(q))) {
-      _answersState.remove(hidden.id);
-      _detailInputs.remove(hidden.id);
-      _detailsState.remove(hidden.id);
+    for (final q in _questions.where((q) => q.isBrushingOnly)) {
+      final answers = _answersState[q.id];
+      if (answers == null || q.validateSelection(answers)) continue;
+      _answersState.remove(q.id);
+      _detailInputs.remove(q.id);
+      _detailsState.remove(q.id);
     }
   }
 
@@ -175,20 +133,30 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
     return q.isComplete(selections, _detailsState[q.id]);
   }
 
-  int get _answeredCount {
-    var count = 0;
-    for (final q in _questions) {
-      if (_isQuestionAnswered(q)) count++;
-    }
-    return count;
+  bool get _allQuestionsAnswered =>
+      _questions.isNotEmpty && _questions.every(_isQuestionAnswered);
+
+  void _openQuestion(int index) {
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _isReviewMode = false;
+      _currentIndex = index;
+    });
   }
 
-  bool get _allQuestionsAnswered =>
-      _questions.isNotEmpty && _answeredCount == _questions.length;
+  void _openSummary() {
+    FocusScope.of(context).unfocus();
+    setState(() => _isReviewMode = true);
+  }
 
-  int? get _firstUnansweredIndex {
-    for (var i = 0; i < _questions.length; i++) {
-      if (!_isQuestionAnswered(_questions[i])) return i;
+  // Start at the next number, then wrap once to catch skipped questions.
+  // Never send the user back to the same page when it's the only gap.
+  int? _nextMissing(List<bool> answered) {
+    final start = _isReviewMode ? 0 : _currentIndex + 1;
+    final count = _isReviewMode ? answered.length : answered.length - 1;
+    for (var offset = 0; offset < count; offset++) {
+      final index = (start + offset) % answered.length;
+      if (!answered[index]) return index;
     }
     return null;
   }
@@ -225,7 +193,8 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
     final answeredFlags = _questions
         .map(_isQuestionAnswered)
         .toList(growable: false);
-    final answeredCount = _answeredCount;
+    final nextMissing = _nextMissing(answeredFlags);
+    final answeredCount = answeredFlags.where((done) => done).length;
     final completionProgress = _questions.isEmpty
         ? 0.0
         : answeredCount / _questions.length;
@@ -234,37 +203,53 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
       color: BreathCareColors.background,
       child: Column(
         children: [
-          _QuizTopBar(
-            formTitle: _form.first.id.startsWith('BC_R')
-                ? 'BẢNG HỎI QUAY LẠI'
-                : _form.first.id.startsWith('BC_Q')
-                ? 'BẢNG HỎI LẦN ĐẦU'
-                : 'BẢNG CÂU HỎI',
-            questionIndex: safeIndex,
-            totalQuestions: _questions.length,
-            isReviewMode: _isReviewMode,
-            answeredCount: answeredCount,
-            answeredFlags: answeredFlags,
-            progress: completionProgress,
-            onBack: () {
-              if (_isReviewMode) {
-                setState(() => _isReviewMode = false);
-              } else if (_currentIndex > 0) {
-                setState(() => _currentIndex--);
-              } else {
-                widget.onBack();
-              }
-            },
-            onSelectQuestionIndex: (idx) {
-              setState(() {
-                _isReviewMode = false;
-                _currentIndex = idx;
-              });
-            },
-            onOpenSummary: () {
-              setState(() => _isReviewMode = true);
-            },
-          ),
+          if (_isReviewMode)
+            Material(
+              color: BreathCareColors.surface,
+              child: SafeArea(
+                bottom: false,
+                child: Row(
+                  children: [
+                    IconButton(
+                      tooltip: 'Quay lại',
+                      onPressed: () => _openQuestion(safeIndex),
+                      icon: const Icon(
+                        Icons.arrow_back,
+                        color: BreathCareColors.primary,
+                      ),
+                    ),
+                    const Expanded(
+                      child: Text(
+                        'Bảng tổng hợp câu trả lời',
+                        style: TextStyle(
+                          fontSize: 17,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                  ],
+                ),
+              ),
+            )
+          else
+            _QuizTopBar(
+              formTitle: 'BẢNG CÂU HỎI',
+              questionIndex: safeIndex,
+              totalQuestions: _questions.length,
+              answeredCount: answeredCount,
+              answeredFlags: answeredFlags,
+              progress: completionProgress,
+              onBack: () {
+                if (safeIndex > 0) {
+                  _openQuestion(safeIndex - 1);
+                } else {
+                  widget.onBack();
+                }
+              },
+              onSelectQuestionIndex: _openQuestion,
+              onOpenSummary: _openSummary,
+            ),
           Expanded(
             child: Align(
               alignment: Alignment.topCenter,
@@ -280,27 +265,10 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
                       vertical: 14,
                     ),
                     child: _isReviewMode
-                        ? _QuizSummaryTableView(
-                            questions: _questions,
-                            answersState: _answersState,
-                            detailsState: _detailsState,
+                        ? _QuizSummaryGrid(
+                            answered: answeredFlags,
                             answeredCount: answeredCount,
-                            allQuestionsAnswered: _allQuestionsAnswered,
-                            onJumpToQuestion: (idx) {
-                              setState(() {
-                                _isReviewMode = false;
-                                _currentIndex = idx;
-                              });
-                            },
-                            onJumpToFirstUnanswered: () {
-                              final idx = _firstUnansweredIndex;
-                              if (idx != null) {
-                                setState(() {
-                                  _isReviewMode = false;
-                                  _currentIndex = idx;
-                                });
-                              }
-                            },
+                            onJumpToQuestion: _openQuestion,
                           )
                         : Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
@@ -341,10 +309,22 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
               ),
             ),
           ),
-          if (widget.assessedPersonLabel != null)
+          if (widget.assessedPersonLabel != null &&
+              MediaQuery.viewInsetsOf(context).bottom == 0)
             Padding(
-              padding: const EdgeInsets.all(12),
-              child: Text('Đang đánh giá cho ${widget.assessedPersonLabel!}'),
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 6),
+              child: Tooltip(
+                message: widget.assessedPersonLabel!,
+                child: Text(
+                  widget.assessedPersonLabel!,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: const TextStyle(
+                    fontSize: 13,
+                    color: BreathCareColors.textSecondary,
+                  ),
+                ),
+              ),
             ),
           if (widget.isSaving) const LinearProgressIndicator(),
           if (widget.isAnalyzingCoating ||
@@ -391,28 +371,17 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
             ),
           _QuizBottomActions(
             isReviewMode: _isReviewMode,
-            canGoPrevious: _isReviewMode || safeIndex > 0,
-            isLastQuestion: safeIndex == _questions.length - 1,
+            canGoPrevious: safeIndex > 0,
+            nextMissing: nextMissing,
             canSubmitAll: _canSubmit,
-            missingCount: _questions.length - answeredCount,
-            onPrevious: () {
-              if (_isReviewMode) {
-                setState(() {
-                  _isReviewMode = false;
-                  _currentIndex =
-                      _firstUnansweredIndex ?? (_questions.length - 1);
-                });
-              } else if (_currentIndex > 0) {
-                setState(() => _currentIndex--);
-              }
-            },
+            onPrevious: () => _openQuestion(safeIndex - 1),
             onNextOrReview: () {
-              if (_isReviewMode) {
-                _submitQuiz();
-              } else if (_currentIndex < _questions.length - 1) {
-                setState(() => _currentIndex++);
+              if (nextMissing != null) {
+                _openQuestion(nextMissing);
+              } else if (!_isReviewMode) {
+                _openSummary();
               } else {
-                setState(() => _isReviewMode = true);
+                _submitQuiz();
               }
             },
           ),
@@ -426,7 +395,6 @@ class _QuizTopBar extends StatelessWidget {
   final String formTitle;
   final int questionIndex;
   final int totalQuestions;
-  final bool isReviewMode;
   final int answeredCount;
   final List<bool> answeredFlags;
   final double progress;
@@ -438,7 +406,6 @@ class _QuizTopBar extends StatelessWidget {
     required this.formTitle,
     required this.questionIndex,
     required this.totalQuestions,
-    required this.isReviewMode,
     required this.answeredCount,
     required this.answeredFlags,
     required this.progress,
@@ -471,136 +438,101 @@ class _QuizTopBar extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
                       Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
                         children: [
-                          InkWell(
-                            onTap: onBack,
-                            borderRadius: BorderRadius.circular(10),
-                            child: Container(
-                              constraints: const BoxConstraints(
-                                minWidth: 38,
-                                minHeight: 38,
-                              ),
-                              padding: const EdgeInsets.all(8),
-                              decoration: BoxDecoration(
-                                color: BreathCareColors.surface,
-                                borderRadius: BorderRadius.circular(10),
-                                border: Border.all(
-                                  color: BreathCareColors.border,
-                                ),
-                              ),
-                              child: const Icon(
-                                Icons.arrow_back,
-                                color: BreathCareColors.primary,
-                                size: 18,
-                              ),
+                          IconButton(
+                            tooltip: 'Quay lại',
+                            onPressed: onBack,
+                            icon: const Icon(
+                              Icons.arrow_back,
+                              color: BreathCareColors.primary,
                             ),
                           ),
-                          const SizedBox(width: 8),
                           Expanded(
                             child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
                               children: [
-                                Text(
-                                  formTitle,
-                                  maxLines: 2,
-                                  textAlign: TextAlign.center,
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 11,
-                                    fontWeight: FontWeight.bold,
-                                    color: BreathCareColors.primary,
-                                    letterSpacing: 1.0,
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    formTitle,
+                                    style: const TextStyle(
+                                      fontSize: 11,
+                                      fontWeight: FontWeight.bold,
+                                      color: BreathCareColors.primary,
+                                      letterSpacing: 1,
+                                    ),
                                   ),
                                 ),
-                                Text(
-                                  isReviewMode
-                                      ? 'Bảng tổng hợp câu trả lời'
-                                      : 'Câu hỏi ${questionIndex + 1} / $totalQuestions',
-                                  overflow: TextOverflow.ellipsis,
-                                  style: const TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: BreathCareColors.textPrimary,
+                                FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    'Câu hỏi ${questionIndex + 1} / $totalQuestions',
+                                    style: const TextStyle(
+                                      fontSize: 15,
+                                      fontWeight: FontWeight.w600,
+                                      color: BreathCareColors.textPrimary,
+                                    ),
                                   ),
                                 ),
                               ],
                             ),
                           ),
                           const SizedBox(width: 8),
-                          Flexible(
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 4,
-                              ),
-                              decoration: BoxDecoration(
-                                color: unansweredCount == 0
-                                    ? BreathCareColors.primaryTint
-                                    : const Color(0xFFFFF3E0),
-                                borderRadius: BorderRadius.circular(8),
-                              ),
-                              child: Text(
-                                '$answeredCount/$totalQuestions đã chọn',
-                                textAlign: TextAlign.center,
-                                style: TextStyle(
-                                  fontSize: 11,
-                                  fontWeight: FontWeight.bold,
-                                  color: unansweredCount == 0
-                                      ? BreathCareColors.primaryDark
-                                      : BreathCareColors.level2,
-                                ),
-                              ),
+                          ConstrainedBox(
+                            constraints: const BoxConstraints(maxWidth: 116),
+                            child: _SummaryHeaderChip(
+                              isComplete: unansweredCount == 0,
+                              onTap: onOpenSummary,
                             ),
                           ),
                         ],
                       ),
-                      const SizedBox(height: 10),
-                      // Dòng chú thích trạng thái câu đã chọn / chưa chọn + nút Tổng hợp luôn hiện trên Header
-                      Row(
-                        children: [
-                          Expanded(
-                            child: Wrap(
-                              spacing: 10,
-                              runSpacing: 4,
-                              crossAxisAlignment: WrapCrossAlignment.center,
-                              children: [
-                                _StatusLegendDot(
+                      if (MediaQuery.viewInsetsOf(context).bottom == 0) ...[
+                        const SizedBox(height: 6),
+                        Row(
+                          children: [
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerLeft,
+                                child: _StatusLegendDot(
                                   color: BreathCareColors.primary,
                                   label: 'Đã chọn ($answeredCount)',
                                 ),
-                                _StatusLegendDot(
+                              ),
+                            ),
+                            const SizedBox(width: 8),
+                            Expanded(
+                              child: FittedBox(
+                                fit: BoxFit.scaleDown,
+                                alignment: Alignment.centerRight,
+                                child: _StatusLegendDot(
                                   color: BreathCareColors.level2,
                                   label: 'Chưa chọn ($unansweredCount)',
                                 ),
-                              ],
-                            ),
-                          ),
-                          const SizedBox(width: 8),
-                          _SummaryHeaderChip(
-                            isSelected: isReviewMode,
-                            isComplete: unansweredCount == 0,
-                            onTap: onOpenSummary,
-                          ),
-                        ],
-                      ),
-                      const SizedBox(height: 8),
-                      // Danh sách ngang các câu hỏi (đã chọn / chưa chọn)
-                      SingleChildScrollView(
-                        scrollDirection: Axis.horizontal,
-                        child: Row(
-                          children: [
-                            for (var i = 0; i < totalQuestions; i++) ...[
-                              if (i > 0) const SizedBox(width: 6),
-                              _QuestionIndexChip(
-                                index: i,
-                                isAnswered: answeredFlags[i],
-                                isCurrent: !isReviewMode && i == questionIndex,
-                                onTap: () => onSelectQuestionIndex(i),
                               ),
-                            ],
+                            ),
                           ],
                         ),
-                      ),
+                        const SizedBox(height: 8),
+                        // Danh sách ngang các câu hỏi (đã chọn / chưa chọn)
+                        SingleChildScrollView(
+                          scrollDirection: Axis.horizontal,
+                          child: Row(
+                            children: [
+                              for (var i = 0; i < totalQuestions; i++) ...[
+                                if (i > 0) const SizedBox(width: 6),
+                                _QuestionIndexChip(
+                                  index: i,
+                                  isAnswered: answeredFlags[i],
+                                  isCurrent: i == questionIndex,
+                                  onTap: () => onSelectQuestionIndex(i),
+                                ),
+                              ],
+                            ],
+                          ),
+                        ),
+                      ],
                     ],
                   ),
                 ),
@@ -719,15 +651,10 @@ class _QuestionIndexChip extends StatelessWidget {
 }
 
 class _SummaryHeaderChip extends StatelessWidget {
-  final bool isSelected;
   final bool isComplete;
   final VoidCallback onTap;
 
-  const _SummaryHeaderChip({
-    required this.isSelected,
-    required this.isComplete,
-    required this.onTap,
-  });
+  const _SummaryHeaderChip({required this.isComplete, required this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -736,403 +663,181 @@ class _SummaryHeaderChip extends StatelessWidget {
       onTap: onTap,
       borderRadius: BorderRadius.circular(10),
       child: Container(
-        constraints: const BoxConstraints(minHeight: 32),
+        constraints: const BoxConstraints(minHeight: 44),
         padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
         decoration: BoxDecoration(
-          color: isSelected
-              ? BreathCareColors.primaryDark
-              : (isComplete
-                    ? BreathCareColors.primaryTint
-                    : BreathCareColors.surface),
+          color: isComplete
+              ? BreathCareColors.primaryTint
+              : BreathCareColors.surface,
           borderRadius: BorderRadius.circular(10),
-          border: Border.all(
-            color: isSelected
-                ? BreathCareColors.primaryDark
-                : BreathCareColors.primary,
-            width: isSelected ? 1.8 : 1.0,
-          ),
+          border: Border.all(color: BreathCareColors.primary),
         ),
-        child: Row(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            Icon(
-              Icons.checklist_rtl,
-              size: 13,
-              color: isSelected ? Colors.white : BreathCareColors.primaryDark,
-            ),
-            const SizedBox(width: 4),
-            Text(
-              'Tổng hợp',
-              style: TextStyle(
-                fontSize: 11.5,
-                fontWeight: FontWeight.bold,
-                color: isSelected ? Colors.white : BreathCareColors.primaryDark,
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(
+                Icons.grid_view_rounded,
+                size: 13,
+                color: BreathCareColors.primaryDark,
               ),
-            ),
-          ],
+              const SizedBox(width: 4),
+              Text(
+                'Tổng hợp',
+                style: TextStyle(
+                  fontSize: 11.5,
+                  fontWeight: FontWeight.bold,
+                  color: BreathCareColors.primaryDark,
+                ),
+              ),
+            ],
+          ),
         ),
       ),
     );
   }
 }
 
-class _QuizSummaryTableView extends StatelessWidget {
-  final List<Question> questions;
-  final Map<String, Set<String>> answersState;
-  final Map<String, String> detailsState;
-  final int answeredCount;
-  final bool allQuestionsAnswered;
-  final ValueChanged<int> onJumpToQuestion;
-  final VoidCallback onJumpToFirstUnanswered;
-
-  const _QuizSummaryTableView({
-    required this.questions,
-    required this.answersState,
-    required this.detailsState,
+class _QuizSummaryGrid extends StatelessWidget {
+  const _QuizSummaryGrid({
+    required this.answered,
     required this.answeredCount,
-    required this.allQuestionsAnswered,
     required this.onJumpToQuestion,
-    required this.onJumpToFirstUnanswered,
   });
+
+  final List<bool> answered;
+  final int answeredCount;
+  final ValueChanged<int> onJumpToQuestion;
 
   @override
   Widget build(BuildContext context) {
-    final missingCount = questions.length - answeredCount;
+    final missing = answered.length - answeredCount;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        // Trạng thái hoàn thành
-        Container(
-          padding: const EdgeInsets.all(14),
-          decoration: BoxDecoration(
-            color: allQuestionsAnswered
-                ? BreathCareColors.primaryTint
-                : BreathCareColors.alertBg,
-            borderRadius: BorderRadius.circular(14),
-            border: Border.all(
-              color: allQuestionsAnswered
-                  ? BreathCareColors.primary
-                  : BreathCareColors.alertBorder,
-            ),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    allQuestionsAnswered
-                        ? Icons.check_circle
-                        : Icons.warning_amber_rounded,
-                    size: 18,
-                    color: allQuestionsAnswered
-                        ? BreathCareColors.primaryDark
-                        : BreathCareColors.alertText,
-                  ),
-                  const SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      allQuestionsAnswered
-                          ? 'Đã chọn đầy đủ $answeredCount/${questions.length} câu hỏi'
-                          : 'Còn $missingCount câu hỏi chưa được chọn',
-                      style: TextStyle(
-                        fontSize: 13.5,
-                        fontWeight: FontWeight.bold,
-                        color: allQuestionsAnswered
-                            ? BreathCareColors.primaryDark
-                            : BreathCareColors.alertText,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 6),
-              Text(
-                allQuestionsAnswered
-                    ? 'Bạn có thể xem lại và sửa câu trả lời trước khi xem kết quả.'
-                    : 'Chạm vào câu còn trống để trả lời trước khi xem kết quả.',
-                style: TextStyle(
-                  fontSize: 12,
-                  height: 1.4,
-                  color: allQuestionsAnswered
-                      ? BreathCareColors.primaryDark
-                      : BreathCareColors.textPrimary,
-                ),
-              ),
-              if (!allQuestionsAnswered) ...[
-                const SizedBox(height: 10),
-                InkWell(
-                  onTap: onJumpToFirstUnanswered,
-                  borderRadius: BorderRadius.circular(8),
-                  child: Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 12,
-                      vertical: 8,
-                    ),
-                    decoration: BoxDecoration(
-                      color: BreathCareColors.alertText,
-                      borderRadius: BorderRadius.circular(8),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(Icons.edit_note, size: 15, color: Colors.white),
-                        SizedBox(width: 6),
-                        Flexible(
-                          child: Text(
-                            'Đi tới câu chưa chọn đầu tiên',
-                            overflow: TextOverflow.ellipsis,
-                            style: TextStyle(
-                              fontSize: 12,
-                              fontWeight: FontWeight.bold,
-                              color: Colors.white,
-                            ),
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-              ],
-            ],
+        Text(
+          missing == 0
+              ? 'Đã trả lời đủ $answeredCount/${answered.length} câu'
+              : 'Còn $missing câu chưa hoàn tất',
+          style: const TextStyle(
+            color: BreathCareColors.textPrimary,
+            fontSize: 17,
+            fontWeight: FontWeight.w600,
           ),
         ),
-        const SizedBox(height: 14),
-        // Bảng tổng hợp các câu đã chọn
-        Container(
-          decoration: BoxDecoration(
-            color: BreathCareColors.surface,
-            borderRadius: BorderRadius.circular(16),
-            border: Border.all(color: BreathCareColors.border),
-          ),
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 14,
-                  vertical: 12,
-                ),
-                decoration: const BoxDecoration(
-                  color: BreathCareColors.surfaceVariant,
-                  borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
-                  border: Border(
-                    bottom: BorderSide(color: BreathCareColors.border),
+        const SizedBox(height: 10),
+        Wrap(
+          spacing: 16,
+          runSpacing: 6,
+          children: [
+            _StatusLegendDot(
+              color: BreathCareColors.primary,
+              label: 'Đã trả lời ($answeredCount)',
+            ),
+            _StatusLegendDot(
+              color: BreathCareColors.accent,
+              label: 'Còn thiếu ($missing)',
+            ),
+          ],
+        ),
+        const SizedBox(height: 16),
+        LayoutBuilder(
+          builder: (context, constraints) {
+            const spacing = 8.0;
+            final columns = ((constraints.maxWidth + spacing) / (48 + spacing))
+                .floor()
+                .clamp(1, 7);
+            final side =
+                (constraints.maxWidth - (columns - 1) * spacing) / columns;
+            return Wrap(
+              spacing: spacing,
+              runSpacing: spacing,
+              children: [
+                for (var i = 0; i < answered.length; i++)
+                  SizedBox.square(
+                    dimension: side,
+                    child: _SummaryTile(
+                      number: i + 1,
+                      done: answered[i],
+                      onTap: () => onJumpToQuestion(i),
+                    ),
                   ),
-                ),
-                child: const Row(
-                  children: [
-                    SizedBox(
-                      width: 34,
-                      child: Text(
-                        'Câu',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: BreathCareColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      child: Text(
-                        'Nội dung câu hỏi & Đáp án đã chọn',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.bold,
-                          color: BreathCareColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    Text(
-                      'Thao tác',
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        fontWeight: FontWeight.bold,
-                        color: BreathCareColors.textSecondary,
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              for (var i = 0; i < questions.length; i++) ...[
-                if (i > 0)
-                  const Divider(height: 1, color: BreathCareColors.border),
-                _SummaryQuestionRow(
-                  index: i,
-                  question: questions[i],
-                  selectedIds:
-                      answersState[questions[i].id] ?? const <String>{},
-                  detailText: detailsState[questions[i].id] ?? '',
-                  onTap: () => onJumpToQuestion(i),
-                ),
               ],
-            ],
-          ),
+            );
+          },
+        ),
+        const SizedBox(height: 14),
+        const Text(
+          'Chạm vào số câu để xem hoặc sửa câu trả lời.',
+          style: TextStyle(fontSize: 13, color: BreathCareColors.textSecondary),
         ),
       ],
     );
   }
 }
 
-class _SummaryQuestionRow extends StatelessWidget {
-  final int index;
-  final Question question;
-  final Set<String> selectedIds;
-  final String detailText;
-  final VoidCallback onTap;
-
-  const _SummaryQuestionRow({
-    required this.index,
-    required this.question,
-    required this.selectedIds,
-    required this.detailText,
+class _SummaryTile extends StatelessWidget {
+  const _SummaryTile({
+    required this.number,
+    required this.done,
     required this.onTap,
   });
 
+  final int number;
+  final bool done;
+  final VoidCallback onTap;
+
   @override
   Widget build(BuildContext context) {
-    final isAnswered = question.isComplete(selectedIds, detailText);
-    final selectedLabels = <String>[];
-    for (final opt in question.luachon) {
-      if (selectedIds.contains(opt.id)) {
-        selectedLabels.add(opt.noidung);
-      }
-    }
-
-    return InkWell(
+    final ink = done ? Colors.white : BreathCareColors.accentDark;
+    return Semantics(
+      button: true,
+      label: 'Câu $number, ${done ? "đã trả lời" : "chưa hoàn tất"}',
+      excludeSemantics: true,
       onTap: onTap,
-      child: Padding(
-        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Container(
-              width: 26,
-              height: 26,
-              decoration: BoxDecoration(
-                color: isAnswered
-                    ? BreathCareColors.primaryTint
-                    : BreathCareColors.alertBg,
-                shape: BoxShape.circle,
-                border: Border.all(
-                  color: isAnswered
-                      ? BreathCareColors.primary
-                      : BreathCareColors.alertText.withValues(alpha: 0.4),
-                ),
-              ),
-              alignment: Alignment.center,
-              child: Text(
-                '${index + 1}',
-                style: TextStyle(
-                  fontSize: 11.5,
-                  fontWeight: FontWeight.bold,
-                  color: isAnswered
-                      ? BreathCareColors.primaryDark
-                      : BreathCareColors.alertText,
-                ),
-              ),
-            ),
-            const SizedBox(width: 10),
-            Expanded(
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                children: [
-                  Text(
-                    question.cauhoi,
-                    style: const TextStyle(
-                      fontSize: 12.5,
-                      fontWeight: FontWeight.w600,
-                      color: BreathCareColors.textPrimary,
-                      height: 1.35,
+      child: Material(
+        color: done ? BreathCareColors.primary : BreathCareColors.accentTint,
+        shape: RoundedRectangleBorder(
+          borderRadius: BorderRadius.circular(10),
+          side: BorderSide(
+            color: done ? BreathCareColors.primary : BreathCareColors.accent,
+          ),
+        ),
+        clipBehavior: Clip.antiAlias,
+        child: InkWell(
+          key: ValueKey('quiz_summary_q_$number'),
+          onTap: onTap,
+          child: Stack(
+            alignment: Alignment.center,
+            children: [
+              Positioned.fill(
+                child: Padding(
+                  padding: const EdgeInsets.fromLTRB(6, 10, 6, 6),
+                  child: FittedBox(
+                    fit: BoxFit.scaleDown,
+                    child: Text(
+                      '$number',
+                      style: TextStyle(
+                        fontSize: 18,
+                        fontWeight: FontWeight.bold,
+                        color: ink,
+                      ),
                     ),
                   ),
-                  const SizedBox(height: 6),
-                  if (isAnswered) ...[
-                    Wrap(
-                      spacing: 6,
-                      runSpacing: 4,
-                      children: selectedLabels
-                          .map(
-                            (lbl) => Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 8,
-                                vertical: 3,
-                              ),
-                              decoration: BoxDecoration(
-                                color: BreathCareColors.primaryTint,
-                                borderRadius: BorderRadius.circular(6),
-                              ),
-                              child: Text(
-                                lbl,
-                                style: const TextStyle(
-                                  fontSize: 11.5,
-                                  fontWeight: FontWeight.w500,
-                                  color: BreathCareColors.primaryDark,
-                                ),
-                              ),
-                            ),
-                          )
-                          .toList(),
-                    ),
-                    if (detailText.trim().isNotEmpty) ...[
-                      const SizedBox(height: 4),
-                      Text(
-                        'Ghi chú: ${detailText.trim()}',
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontStyle: FontStyle.italic,
-                          color: BreathCareColors.textSecondary,
-                        ),
-                      ),
-                    ],
-                  ] else
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 3,
-                      ),
-                      decoration: BoxDecoration(
-                        color: BreathCareColors.alertBg,
-                        borderRadius: BorderRadius.circular(6),
-                      ),
-                      child: const Text(
-                        'Chưa chọn đáp án',
-                        style: TextStyle(
-                          fontSize: 11.5,
-                          fontWeight: FontWeight.w600,
-                          color: BreathCareColors.alertText,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-            ),
-            const SizedBox(width: 8),
-            Container(
-              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 5),
-              decoration: BoxDecoration(
-                color: isAnswered
-                    ? BreathCareColors.surfaceVariant
-                    : BreathCareColors.alertBg,
-                borderRadius: BorderRadius.circular(8),
-                border: Border.all(
-                  color: isAnswered
-                      ? BreathCareColors.border
-                      : BreathCareColors.alertBorder,
                 ),
               ),
-              child: Text(
-                isAnswered ? 'Sửa' : 'Chọn',
-                style: TextStyle(
-                  fontSize: 11,
-                  fontWeight: FontWeight.bold,
-                  color: isAnswered
-                      ? BreathCareColors.primaryDark
-                      : BreathCareColors.alertText,
+              Positioned(
+                top: 3,
+                right: 3,
+                child: Icon(
+                  done ? Icons.check_rounded : Icons.priority_high_rounded,
+                  size: 13,
+                  color: ink,
                 ),
               ),
-            ),
-          ],
+            ],
+          ),
         ),
       ),
     );
@@ -1424,35 +1129,36 @@ class _SelectionWarningBanner extends StatelessWidget {
 class _QuizBottomActions extends StatelessWidget {
   final bool isReviewMode;
   final bool canGoPrevious;
-  final bool isLastQuestion;
+  final int? nextMissing;
   final bool canSubmitAll;
-  final int missingCount;
   final VoidCallback onPrevious;
   final VoidCallback onNextOrReview;
 
   const _QuizBottomActions({
     required this.isReviewMode,
     required this.canGoPrevious,
-    required this.isLastQuestion,
+    required this.nextMissing,
     required this.canSubmitAll,
-    required this.missingCount,
     required this.onPrevious,
     required this.onNextOrReview,
   });
 
   @override
   Widget build(BuildContext context) {
-    // Ở chế độ câu hỏi: luôn cho phép bấm "Câu tiếp theo" / "Xem bảng tổng hợp".
-    // Ở chế độ Bảng tổng hợp: nút Submit bị DISABLE nếu chưa chọn đủ tất cả câu!
-    final primaryEnabled = isReviewMode ? canSubmitAll : true;
-    final primaryLabel = isReviewMode
-        ? (missingCount == 0
-              ? 'Hoàn tất & Xem kết quả'
-              : 'Còn thiếu $missingCount câu')
-        : (isLastQuestion ? 'Xem bảng tổng hợp' : 'Câu tiếp theo');
-    final primaryIcon = isReviewMode
+    final submit = isReviewMode && nextMissing == null;
+    final primaryEnabled = !submit || canSubmitAll;
+    final primaryLabel = submit
+        ? 'Hoàn tất & Xem kết quả'
+        : isReviewMode
+        ? 'Trả lời câu ${nextMissing! + 1}'
+        : nextMissing == null
+        ? 'Xem bảng tổng hợp'
+        : 'Câu tiếp theo';
+    final primaryIcon = submit
         ? (canSubmitAll ? Icons.check_circle : Icons.lock_outline)
-        : (isLastQuestion ? Icons.fact_check_outlined : Icons.arrow_forward);
+        : nextMissing == null
+        ? Icons.grid_view_rounded
+        : Icons.arrow_forward;
 
     return Container(
       width: double.infinity,
@@ -1471,40 +1177,47 @@ class _QuizBottomActions extends StatelessWidget {
               padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
               child: Row(
                 children: [
-                  Expanded(
-                    flex: 10,
-                    child: Material(
-                      color: BreathCareColors.surface,
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        onTap: canGoPrevious ? onPrevious : null,
+                  if (!isReviewMode) ...[
+                    Expanded(
+                      flex: 10,
+                      child: Material(
+                        color: BreathCareColors.surface,
                         borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 46),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
-                          ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: BreathCareColors.border),
-                          ),
-                          alignment: Alignment.center,
-                          child: Text(
-                            isReviewMode ? 'Chọn tiếp' : 'Câu trước',
-                            style: TextStyle(
-                              fontSize: 14,
-                              fontWeight: FontWeight.w500,
-                              color: canGoPrevious
-                                  ? BreathCareColors.textSecondary
-                                  : BreathCareColors.textMuted,
+                        child: InkWell(
+                          onTap: canGoPrevious ? onPrevious : null,
+                          borderRadius: BorderRadius.circular(12),
+                          child: Container(
+                            constraints: const BoxConstraints(minHeight: 46),
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 12,
+                            ),
+                            decoration: BoxDecoration(
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: BreathCareColors.border,
+                              ),
+                            ),
+                            alignment: Alignment.center,
+                            child: FittedBox(
+                              fit: BoxFit.scaleDown,
+                              child: Text(
+                                'Câu trước',
+                                style: TextStyle(
+                                  fontSize: 14,
+                                  fontWeight: FontWeight.w500,
+                                  color: canGoPrevious
+                                      ? BreathCareColors.textSecondary
+                                      : BreathCareColors.textMuted,
+                                ),
+                              ),
                             ),
                           ),
                         ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 10),
+                    const SizedBox(width: 10),
+                  ],
                   Expanded(
                     flex: 18,
                     child: Material(
@@ -1514,7 +1227,7 @@ class _QuizBottomActions extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                       child: InkWell(
                         key: ValueKey<String>(
-                          isReviewMode ? 'quiz_submit_btn' : 'quiz_next_btn',
+                          submit ? 'quiz_submit_btn' : 'quiz_next_btn',
                         ),
                         onTap: primaryEnabled ? onNextOrReview : null,
                         borderRadius: BorderRadius.circular(12),
@@ -1528,15 +1241,18 @@ class _QuizBottomActions extends StatelessWidget {
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Flexible(
-                                child: Text(
-                                  primaryLabel,
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 14,
-                                    fontWeight: FontWeight.w600,
-                                    color: primaryEnabled
-                                        ? Colors.white
-                                        : BreathCareColors.textMuted,
+                                child: FittedBox(
+                                  fit: BoxFit.scaleDown,
+                                  child: Text(
+                                    primaryLabel,
+                                    textAlign: TextAlign.center,
+                                    style: TextStyle(
+                                      fontSize: 14,
+                                      fontWeight: FontWeight.w600,
+                                      color: primaryEnabled
+                                          ? Colors.white
+                                          : BreathCareColors.textMuted,
+                                    ),
                                   ),
                                 ),
                               ),
