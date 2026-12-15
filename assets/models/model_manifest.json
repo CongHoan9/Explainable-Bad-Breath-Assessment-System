@@ -1,0 +1,80 @@
+{
+  "schema_version": 1,
+  "run": "available_labels_001",
+  "created_utc": "2026-11-19T16:12:40.525331+00:00",
+  "format": "PyTorch FP32",
+  "models": {
+    "segmentation": {
+      "path": "weights/mobile_unet.pth",
+      "architecture": "Mobile U-Net / MobileNetV3-Small encoder",
+      "sha256": "4301d39df98e6518ba098dc804039a0107bf093bd76b92a9c2fd03eba12fb206",
+      "classes": [
+        "Background",
+        "Tongue Body",
+        "Color Difference Candidate"
+      ],
+      "input_size": [
+        1,
+        3,
+        320,
+        320
+      ],
+      "output": "3 class logits; unpad/resize logits before argmax"
+    },
+    "detection": {
+      "path": "weights/yolo11n.pt",
+      "architecture": "YOLO11n",
+      "sha256": "51c49a766c39bd9ec2b66a9eadb58be76e4074f64c927b947c7fbc4026afd6c1",
+      "classes": [
+        "tongue"
+      ],
+      "confidence": 0.25
+    },
+    "iqa": {
+      "path": "weights/mobilenet_iqa_auto.pth",
+      "architecture": "MobileNetV3-Small",
+      "status": "trained_automatic_weak_labels",
+      "classes": [
+        "no_tongue",
+        "incomplete_tongue",
+        "tilted_image",
+        "occluded",
+        "blurred",
+        "underexposed",
+        "overexposed",
+        "good_quality"
+      ],
+      "sha256": "21084c7675fcc918d20e0dd3a217482db37328c67c7f695284d4b0e2e721a40d",
+      "reference": "automatic_rules_and_synthetic_interventions_not_human_confirmed",
+      "human_confirmed": false,
+      "anatomical_posture": "not_evaluated",
+      "gates_segmentation": false,
+      "thresholds_selected_on": "val"
+    }
+  },
+  "contract": {
+    "segmentation_input": "full RGB image; black letterbox to 320x320; ImageNet mean/std",
+    "mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "std": [
+      0.229,
+      0.224,
+      0.225
+    ],
+    "padding": 0,
+    "segmentation_scope": "full image, no detector crop or gate; matches notebook evaluation",
+    "exif": "No implicit rotation, matching notebook. Coordinates refer to decoded RGB pixels; orient your image before invoking if required.",
+    "tongue": "class 1 OR class 2",
+    "candidate": "class 2; proxy color difference, not confirmed coating",
+    "regions": "requires caller-supplied base/tip; no automatic PCA orientation",
+    "coverage": "100 * candidate pixels / tongue pixels; exclude optional uncertain mask; Total uses summed pixels",
+    "evaluation_ignore": "reported test metrics exclude reference uncertain pixels; raw new-image ratios have no reference ignore mask unless supplied"
+  },
+  "clinical_accuracy_evaluated": false,
+  "wtci_status": "not_evaluated",
+  "dataset_included": false,
+  "can_resume_optimizer": false
+}

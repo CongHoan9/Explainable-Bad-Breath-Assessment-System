@@ -1,0 +1,1766 @@
+import 'dart:async';
+
+import 'package:camera/camera.dart';
+import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:material_ui/material_ui.dart';
+
+import '../data/picked_photo_cache.dart';
+import '../engine/vision/live_tongue_scan.dart';
+import '../engine/vision/onnx_tensor_runner.dart';
+import '../engine/vision/onnx_tongue_post_capture_evaluator.dart';
+import '../engine/vision/vision_types.dart';
+import '../model/questionnaire_models.dart';
+import 'components/screen_entrance.dart';
+import 'components/tongue_analyzed_canvas_overlay.dart';
+import 'theme/breath_care_theme.dart';
+
+enum CameraStage { guide, capture, analyzing, confirmation }
+
+class BreathCareCameraScreen extends StatefulWidget {
+  final VoidCallback onBackToHome;
+  final VoidCallback? onReturnToCapture;
+  final ValueChanged<RecognizedTongueCapture> onProceedToQuiz;
+  final Future<XFile?> Function() pickPhoto;
+  final Future<TongueRecognition> Function(Uint8List) recognizePhoto;
+
+  const BreathCareCameraScreen({
+    super.key,
+    required this.onBackToHome,
+    this.onReturnToCapture,
+    required this.onProceedToQuiz,
+    this.pickPhoto = _pickGalleryPhoto,
+    this.recognizePhoto = OnnxTonguePostCaptureEvaluator.recognizePhoto,
+  });
+
+  static Future<XFile?> _pickGalleryPhoto() => ImagePicker().pickImage(
+    source: ImageSource.gallery,
+    requestFullMetadata: false,
+  );
+
+  @override
+  State<BreathCareCameraScreen> createState() => _BreathCareCameraScreenState();
+}
+
+class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
+    with WidgetsBindingObserver {
+  static const _cameraChannel = MethodChannel('com.example.mobileapp/camera');
+  CameraStage _stage = CameraStage.capture;
+  RecognizedTongueCapture? _pendingCapture;
+  bool _markingAxis = false;
+  bool _markPosteriorLine = false;
+  NormalizedPoint? _secondPosterior;
+  bool _aligningAxis = false;
+  PixelPoint? _markedBase;
+  NormalizedPoint? _markedBaseOnPhoto;
+  String? _axisIssue;
+  CameraController? _cameraController;
+  List<CameraDescription> _cameras = const [];
+  late Future<void> _cameraWork;
+  static Future<void> _previousCameraWork = Future<void>.value();
+  bool _isFrontCamera = true;
+  bool _cameraUnavailable = false;
+  bool _cameraOpening = false;
+  bool _isTakingPhoto = false;
+  bool _hasFlash = false;
+  bool _flashOn = false;
+  bool _changingFlash = false;
+  String? _photoIssue;
+  int _cameraRequest = 0;
+  int _photoRequest = 0;
+  final _scanClock = Stopwatch()..start();
+  final _scanGate = LiveTongueGate();
+  Duration _nextScan = Duration.zero;
+  bool _scanning = false;
+  int _scanEpoch = 0;
+  bool _autoCapture = true;
+  bool _liveUnavailable = false;
+  bool _guideOpen = false;
+  Size _viewport = Size.zero;
+  Rect? _liveBox;
+  LiveTongueStatus _liveStatus = LiveTongueStatus.searching;
+
+  @override
+  void initState() {
+    super.initState();
+    _cameraWork = _previousCameraWork;
+    WidgetsBinding.instance.addObserver(this);
+    _openCamera();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _photoRequest++;
+    _closeCamera();
+    _previousCameraWork = _cameraWork;
+    _pendingCapture?.dispose();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.inactive ||
+        state == AppLifecycleState.paused) {
+      setState(_closeCamera);
+    } else if (state == AppLifecycleState.resumed) {
+      _openCamera();
+    }
+  }
+
+  void _closeCamera() {
+    _cameraRequest++;
+    _cameraOpening = false;
+    _hasFlash = false;
+    _flashOn = false;
+    _changingFlash = false;
+    _resetScan();
+    final current = _cameraController;
+    _cameraController = null;
+    if (current != null) {
+      _cameraWork = _cameraWork.then((_) => _disposeController(current));
+    }
+  }
+
+  Future<void> _disposeController(CameraController controller) async {
+    try {
+      await controller.dispose();
+    } catch (error) {
+      debugPrint('Camera cleanup failed: $error');
+    }
+  }
+
+  void _resetScan() {
+    _scanEpoch++;
+    _scanGate.reset();
+    _liveBox = null;
+    _liveStatus = LiveTongueStatus.searching;
+    _nextScan = Duration.zero;
+  }
+
+  void _openCamera() {
+    if (!mounted ||
+        _stage != CameraStage.capture ||
+        _isTakingPhoto ||
+        _cameraOpening ||
+        _cameraController != null) {
+      return;
+    }
+    final lifecycle = WidgetsBinding.instance.lifecycleState;
+    if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
+
+    final request = ++_cameraRequest;
+    setState(() => _cameraOpening = true);
+    _cameraWork = _cameraWork.then((_) async {
+      if (!mounted || request != _cameraRequest) return;
+      CameraController? candidate;
+      try {
+        if (_cameras.isEmpty) _cameras = await availableCameras();
+        if (!mounted || request != _cameraRequest) return;
+        if (_cameras.isEmpty) {
+          setState(() => _cameraUnavailable = true);
+          return;
+        }
+        final desiredDirection = _isFrontCamera
+            ? CameraLensDirection.front
+            : CameraLensDirection.back;
+        final camera = _cameras.firstWhere(
+          (camera) => camera.lensDirection == desiredDirection,
+          orElse: () => _cameras.first,
+        );
+        candidate = CameraController(
+          camera,
+          ResolutionPreset.medium,
+          enableAudio: false,
+          imageFormatGroup: defaultTargetPlatform == TargetPlatform.iOS
+              ? ImageFormatGroup.bgra8888
+              : ImageFormatGroup.yuv420,
+        );
+        await candidate.initialize();
+        if (candidate.supportsImageStreaming()) {
+          await candidate.lockCaptureOrientation(DeviceOrientation.portraitUp);
+        }
+        if (!mounted || request != _cameraRequest) return;
+        final controller = candidate;
+        final hasFlash = await _cameraHasFlash(camera);
+        try {
+          await controller.setFlashMode(FlashMode.off);
+        } on CameraException catch (error) {
+          debugPrint('Could not reset camera flash: ${error.code}');
+        }
+        if (!mounted || request != _cameraRequest) return;
+        var liveAvailable = false;
+        try {
+          if (controller.supportsImageStreaming()) {
+            await controller.startImageStream(
+              (frame) => unawaited(_scanFrame(controller, frame)),
+            );
+            liveAvailable = true;
+          }
+        } catch (error) {
+          debugPrint('Could not start tongue scan: $error');
+        }
+        if (!mounted || request != _cameraRequest) return;
+        setState(() {
+          _cameraController = candidate;
+          _isFrontCamera = camera.lensDirection == CameraLensDirection.front;
+          _cameraUnavailable = false;
+          _liveUnavailable = !liveAvailable;
+          _hasFlash = hasFlash;
+        });
+        candidate = null;
+      } catch (error) {
+        if (mounted && request == _cameraRequest) {
+          debugPrint('Could not initialize camera: $error');
+          setState(() => _cameraUnavailable = true);
+        }
+      } finally {
+        if (candidate != null) await _disposeController(candidate);
+        if (mounted && request == _cameraRequest) {
+          setState(() => _cameraOpening = false);
+        }
+      }
+    });
+  }
+
+  Future<bool> _cameraHasFlash(CameraDescription camera) async {
+    if (kIsWeb) return false;
+    if (defaultTargetPlatform == TargetPlatform.iOS) {
+      return camera.lensDirection == CameraLensDirection.back;
+    }
+    if (defaultTargetPlatform != TargetPlatform.android) return false;
+    try {
+      return await _cameraChannel.invokeMethod<bool>('hasFlash', {
+            'cameraId': camera.name,
+          }) ??
+          false;
+    } on PlatformException catch (error) {
+      debugPrint('Could not read flash availability: ${error.code}');
+      return false;
+    } on MissingPluginException {
+      return false;
+    }
+  }
+
+  void _toggleFlash() {
+    final camera = _cameraController;
+    if (camera == null || !_hasFlash || _changingFlash || _isTakingPhoto) {
+      return;
+    }
+    final enable = !_flashOn;
+    setState(() {
+      _changingFlash = true;
+      _resetScan();
+    });
+    _cameraWork = _cameraWork.then((_) async {
+      if (!mounted || !identical(camera, _cameraController)) return;
+      try {
+        await camera.setFlashMode(enable ? FlashMode.always : FlashMode.off);
+        if (mounted && identical(camera, _cameraController)) {
+          setState(() => _flashOn = enable);
+        }
+      } catch (error) {
+        if (mounted && identical(camera, _cameraController)) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Không thể đổi chế độ flash.')),
+          );
+        }
+      } finally {
+        if (mounted && identical(camera, _cameraController)) {
+          setState(() => _changingFlash = false);
+        }
+      }
+    });
+  }
+
+  Future<void> _scanFrame(CameraController camera, CameraImage frame) async {
+    final epoch = _scanEpoch;
+    bool isCurrent() =>
+        mounted &&
+        epoch == _scanEpoch &&
+        identical(camera, _cameraController) &&
+        _stage == CameraStage.capture &&
+        !_isTakingPhoto &&
+        !_changingFlash &&
+        !_guideOpen &&
+        _autoCapture &&
+        !_liveUnavailable;
+    final now = _scanClock.elapsed;
+    if (!isCurrent() || _scanning || now < _nextScan || _viewport.isEmpty) {
+      return;
+    }
+    _scanning = true;
+    _nextScan = now + const Duration(milliseconds: 220);
+    final viewport = _viewport;
+    try {
+      final android = defaultTargetPlatform == TargetPlatform.android;
+      final rotation = android ? camera.description.sensorOrientation : 0;
+      final image = decodeLiveTongueFrame(frame, rotation: rotation);
+      final imageSize = Size(image.width.toDouble(), image.height.toDouble());
+      final mirror =
+          android &&
+          camera.description.lensDirection == CameraLensDirection.front;
+      Rect project(Detection result) =>
+          liveTongueBox(result, imageSize, viewport, mirror: mirror);
+      final guide = liveTongueGuide(viewport);
+      final detection = await TonguePipelineRepository.detectLiveTongue(
+        image,
+        preferred: (candidate) => _scanGate.fitsGuide(
+          project(candidate),
+          guide,
+          candidate.confidence,
+        ),
+      );
+      if (!isCurrent()) return;
+      if (_viewport != viewport) {
+        setState(_resetScan);
+        return;
+      }
+      final confidence = detection?.confidence ?? 0;
+      var box =
+          detection != null && confidence >= LiveTongueGate.minimumConfidence
+          ? project(detection)
+          : null;
+      var status = _scanGate.check(box, guide, confidence, now);
+      if (status == LiveTongueStatus.capture && detection != null) {
+        final surface = await TonguePipelineRepository.confirmLiveTongue(
+          image,
+          detection,
+        );
+        if (!isCurrent()) return;
+        if (_viewport != viewport ||
+            _scanClock.elapsed - now > LiveTongueGate.maxSampleGap) {
+          setState(_resetScan);
+          return;
+        }
+        box = surface == null ? null : project(surface);
+        status = _scanGate.confirmSurface(box, guide, confidence);
+      }
+      if (box != _liveBox || status != _liveStatus) {
+        setState(() {
+          _liveBox = box;
+          _liveStatus = status;
+          if (status == LiveTongueStatus.steady) _photoIssue = null;
+        });
+      }
+      if (status == LiveTongueStatus.capture) {
+        unawaited(_takePhotoAndAnalyze(automatic: true));
+      }
+    } catch (error) {
+      if (!isCurrent()) return;
+      debugPrint('Live tongue scan unavailable: $error');
+      setState(() {
+        _liveUnavailable = true;
+        _resetScan();
+      });
+    } finally {
+      _scanning = false;
+    }
+  }
+
+  String get _captureMessage {
+    if (_isTakingPhoto) return 'Đang chụp ảnh…';
+    if (_photoIssue != null) return _photoIssue!;
+    if (!_autoCapture || _liveUnavailable || _cameraController == null) {
+      return 'Đặt lưỡi vào giữa khung rồi bấm chụp.';
+    }
+    return switch (_liveStatus) {
+      LiveTongueStatus.searching => 'Đưa lưỡi vào khung để tự chụp.',
+      LiveTongueStatus.align => 'Đưa cả gốc và đầu lưỡi vào trong khung.',
+      LiveTongueStatus.closer => 'Đưa lưỡi ra thêm hoặc dịch máy lại gần.',
+      LiveTongueStatus.steady ||
+      LiveTongueStatus.capture => 'Giữ yên, máy sẽ tự chụp.',
+    };
+  }
+
+  void _switchCamera() {
+    if (_cameraOpening ||
+        _isTakingPhoto ||
+        _changingFlash ||
+        !_cameras.any(
+          (camera) =>
+              camera.lensDirection ==
+              (_isFrontCamera
+                  ? CameraLensDirection.back
+                  : CameraLensDirection.front),
+        )) {
+      return;
+    }
+    setState(() {
+      _isFrontCamera = !_isFrontCamera;
+      _closeCamera();
+    });
+    _openCamera();
+  }
+
+  Future<void> _takePhotoAndAnalyze({bool automatic = false}) {
+    final camera = _cameraController;
+    return camera == null
+        ? _pickImageFromGallery()
+        : _runPhoto(() async {
+            if (camera.value.isStreamingImages) await camera.stopImageStream();
+            if (!mounted || !identical(camera, _cameraController)) return null;
+            return camera.takePicture();
+          }, automatic: automatic);
+  }
+
+  Future<void> _pickImageFromGallery() =>
+      _runPhoto(widget.pickPhoto, gallery: true);
+
+  Future<void> _runPhoto(
+    Future<XFile?> Function() getPhoto, {
+    bool gallery = false,
+    bool automatic = false,
+  }) async {
+    if (_isTakingPhoto || _changingFlash || _stage == CameraStage.analyzing) {
+      return;
+    }
+    final request = ++_photoRequest;
+    final originalStage = _stage;
+    setState(() {
+      _isTakingPhoto = true;
+      _photoIssue = null;
+      _resetScan();
+      if (gallery) _closeCamera();
+    });
+
+    bool isCurrent() => mounted && request == _photoRequest;
+    try {
+      final photo = await getPhoto();
+      if (photo == null) return;
+      if (!isCurrent()) {
+        await removePickedPhotoCopy(photo);
+        return;
+      }
+
+      setState(() {
+        _stage = CameraStage.analyzing;
+        _closeCamera();
+      });
+      final bytes = await readPickedPhoto(photo);
+      if (!isCurrent()) return;
+      final outcome = await widget.recognizePhoto(bytes);
+      if (!isCurrent()) {
+        outcome.capture?.dispose();
+        return;
+      }
+      if (outcome.capture case final capture? when capture.preview != null) {
+        setState(() {
+          _pendingCapture = capture;
+          _stage = CameraStage.confirmation;
+        });
+        return;
+      }
+      outcome.capture?.dispose();
+      _showPhotoIssue(outcome.message ?? 'Hãy chọn ảnh thấy rõ toàn bộ lưỡi.');
+    } catch (error) {
+      if (isCurrent()) {
+        debugPrint('Tongue photo failed: $error');
+        _showPhotoIssue(
+          _stage == CameraStage.analyzing
+              ? 'Không thể đọc ảnh này. Hãy chụp hoặc chọn ảnh khác.'
+              : 'Không thể mở camera hoặc thư viện ảnh.',
+        );
+      }
+    } finally {
+      if (isCurrent()) {
+        setState(() {
+          _isTakingPhoto = false;
+          if (automatic && _stage != CameraStage.confirmation) {
+            _autoCapture = false;
+          }
+          if (!gallery && _stage != CameraStage.confirmation) _closeCamera();
+          if (_stage != CameraStage.confirmation) {
+            _stage = _stage == CameraStage.analyzing || _photoIssue != null
+                ? CameraStage.capture
+                : originalStage;
+          }
+        });
+        _openCamera();
+      }
+    }
+  }
+
+  void _showPhotoIssue(String message) => setState(() => _photoIssue = message);
+
+  void _showCaptureStage() {
+    final discarded = _pendingCapture;
+    setState(() {
+      _pendingCapture = null;
+      _resetAxisEdit();
+      _photoRequest++;
+      _isTakingPhoto = false;
+      _photoIssue = null;
+      _autoCapture = true;
+      _resetScan();
+      _stage = CameraStage.capture;
+    });
+    discarded?.dispose();
+    widget.onReturnToCapture?.call();
+    _openCamera();
+  }
+
+  void _resetAxisEdit() {
+    _markingAxis = false;
+    _markPosteriorLine = false;
+    _secondPosterior = null;
+    _aligningAxis = false;
+    _markedBase = null;
+    _markedBaseOnPhoto = null;
+    _axisIssue = null;
+  }
+
+  void _toggleAxisEdit({bool posteriorLine = false}) {
+    setState(() {
+      final start = !_markingAxis;
+      _resetAxisEdit();
+      _markingAxis = start;
+      _markPosteriorLine = start && posteriorLine;
+    });
+  }
+
+  Future<void> _markAxisPoint(NormalizedPoint photoPoint) async {
+    final capture = _pendingCapture;
+    if (capture == null || !_markingAxis || _aligningAxis) return;
+    final sourcePoint = capture.preview?.sourcePoint(photoPoint);
+    if (sourcePoint == null || !capture.containsTonguePoint(sourcePoint)) {
+      setState(() => _axisIssue = 'Hãy chạm vào phần lưỡi trong ảnh.');
+      return;
+    }
+
+    final base = _markedBase;
+    if (base == null) {
+      setState(() {
+        _markedBase = sourcePoint;
+        _markedBaseOnPhoto = photoPoint;
+        _axisIssue = null;
+      });
+      return;
+    }
+
+    if (_markPosteriorLine && _secondPosterior == null) {
+      setState(() {
+        _secondPosterior = photoPoint;
+        _axisIssue = null;
+      });
+      return;
+    }
+
+    setState(() {
+      _aligningAxis = true;
+      _axisIssue = null;
+    });
+    RecognizedTongueCapture? adjusted;
+    try {
+      final second = _secondPosterior;
+      adjusted = second == null
+          ? await capture.withLandmarks(
+              TongueLandmarks(base: base, tip: sourcePoint, confirmed: false),
+            )
+          : await capture.withPosteriorLine(
+              base,
+              capture.preview!.sourcePoint(second),
+              sourcePoint,
+            );
+    } catch (_) {
+      // Restore the editing controls if the corrected preview cannot render.
+      if (mounted && identical(_pendingCapture, capture)) {
+        setState(() {
+          _aligningAxis = false;
+          _axisIssue = 'Chưa thể cập nhật mốc. Vui lòng thử lại.';
+        });
+      }
+      return;
+    }
+    if (!mounted || !identical(_pendingCapture, capture)) {
+      adjusted?.dispose();
+      return;
+    }
+    if (adjusted == null) {
+      setState(() {
+        _aligningAxis = false;
+        _markedBase = null;
+        _markedBaseOnPhoto = null;
+        _secondPosterior = null;
+        _axisIssue = _markPosteriorLine
+            ? 'Chọn lại hai đầu rãnh chữ V ở phía sau và chóp lưỡi ở phía trước.'
+            : 'Chọn lại điểm giữa viền sau và chóp lưỡi dọc rãnh giữa.';
+      });
+      return;
+    }
+    setState(() {
+      _pendingCapture = adjusted;
+      _resetAxisEdit();
+    });
+    capture.dispose();
+  }
+
+  void _confirmPhoto() {
+    final capture = _pendingCapture;
+    if (capture == null || _markingAxis) return;
+    setState(() {
+      _pendingCapture = null;
+      _stage = CameraStage.capture;
+    });
+    widget.onProceedToQuiz(capture);
+  }
+
+  void _goBack() {
+    if (_stage == CameraStage.capture) {
+      widget.onBackToHome();
+    } else {
+      _showCaptureStage();
+    }
+  }
+
+  Future<void> _showQuickGuideDialog() async {
+    setState(() {
+      _guideOpen = true;
+      _resetScan();
+    });
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text(
+          'Cách chụp ảnh lưỡi rõ',
+          style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
+        ),
+        content: SingleChildScrollView(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: const [
+              _DialogStepRow(
+                imagePath: 'assets/images/guide_step1_pose.jpg',
+                title: '1. Tư thế chuẩn',
+                description: 'Há miệng vừa phải, đưa lưỡi ra tự nhiên về phía trước, thả lỏng cơ hàm.',
+              ),
+              SizedBox(height: 12),
+              _DialogStepRow(
+                imagePath: 'assets/images/guide_step2_tongue.jpg',
+                title: '2. Đặt lưỡi vào giữa khung',
+                description: 'Giữ máy cách khoảng 25–30 cm và để toàn bộ lưỡi nằm trong khung nét đứt.',
+              ),
+              SizedBox(height: 12),
+              _DialogStepRow(
+                imagePath: 'assets/images/guide_step3_light.jpg',
+                title: '3. Nguồn sáng rõ ràng',
+                description:
+                    'Quay mặt về phía ánh sáng để vùng gốc lưỡi không bị tối.',
+              ),
+            ],
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.of(ctx).pop(),
+            child: const Text(
+              'Đã hiểu',
+              style: TextStyle(
+                color: BreathCareColors.primaryDark,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+          ),
+        ],
+      ),
+    );
+    if (mounted) setState(() => _guideOpen = false);
+  }
+
+  @override
+  Widget build(BuildContext context) => PopScope(
+    canPop: false,
+    onPopInvokedWithResult: (didPop, _) {
+      if (!didPop) _goBack();
+    },
+    child: ScreenEntrance(
+      key: ValueKey(_stage),
+      child: switch (_stage) {
+        CameraStage.capture => _buildCaptureStage(),
+        CameraStage.guide => _buildDetailsStage(
+          title: 'Hướng dẫn chụp ảnh',
+          onBack: _showCaptureStage,
+          content: _buildGuideStage(),
+        ),
+        CameraStage.analyzing => _buildDetailsStage(
+          title: 'Nhận diện lưỡi',
+          onBack: _showCaptureStage,
+          content: const Padding(
+            padding: EdgeInsets.symmetric(vertical: 36),
+            child: Column(
+              children: [
+                CircularProgressIndicator(color: BreathCareColors.primary),
+                SizedBox(height: 16),
+                Text('Đang nhận diện vùng lưỡi…'),
+              ],
+            ),
+          ),
+        ),
+        CameraStage.confirmation => _buildPhotoConfirmation(_pendingCapture!),
+      },
+    ),
+  );
+
+  Widget _buildPhotoConfirmation(RecognizedTongueCapture capture) {
+    final preview = capture.preview!;
+    return _buildDetailsStage(
+      title: 'Xác nhận ảnh',
+      onBack: _showCaptureStage,
+      contentInset: 8,
+      content: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          const ListTile(
+            leading: Icon(
+              Icons.check_circle_outline,
+              color: BreathCareColors.primaryDark,
+            ),
+            title: Text('Đã nhận diện vùng lưỡi'),
+            subtitle: Text(
+              'Kiểm tra trục dọc theo rãnh giữa lưỡi. Lưới tự động dựa trên đường viền nhìn thấy.',
+            ),
+          ),
+          if (_markingAxis)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                _aligningAxis
+                    ? 'Đang cập nhật mốc…'
+                    : _markedBase == null
+                    ? (_markPosteriorLine
+                          ? 'Chạm một đầu rãnh chữ V phía sau các nhú đài.'
+                          : 'Chạm vào giữa viền sau cùng của mặt lưng lưỡi nhìn thấy rõ.')
+                    : _markPosteriorLine && _secondPosterior == null
+                    ? 'Chạm đầu còn lại của rãnh chữ V.'
+                    : 'Chạm điểm tận cùng của chóp lưỡi.',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          TongueAnalyzedCanvasOverlay(
+            image: preview.image,
+            enableLayerSettings: !_markingAxis && !_aligningAxis,
+            modelOutput: TongueSegmentationModelOutput(
+              contourPoints: preview.contourPoints,
+              gridFrame: _markingAxis ? const [] : preview.gridFrame,
+              dividerPolylines: _markingAxis ? const [] : preview.dividers,
+              regionCentroids: _markingAxis ? const {} : preview.regionCenters,
+            ),
+            showCoverage: false,
+            showBoundingBox: !_markingAxis,
+            posteriorEnd: _secondPosterior,
+            axisBase: _markingAxis ? _markedBaseOnPhoto : preview.base,
+            axisTip: _markingAxis ? null : preview.tip,
+            onPhotoTap: _markingAxis && !_aligningAxis ? _markAxisPoint : null,
+          ),
+          if (!_markingAxis)
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Text(
+                'A–C ở phía gốc · D–F ở phía đầu',
+                textAlign: TextAlign.center,
+              ),
+            ),
+          if (_axisIssue != null)
+            Padding(
+              padding: const EdgeInsets.only(top: 10),
+              child: Text(
+                _axisIssue!,
+                textAlign: TextAlign.center,
+                style: TextStyle(color: Theme.of(context).colorScheme.error),
+              ),
+            ),
+          if (preview.base != null && !_markingAxis) ...[
+            TextButton.icon(
+              onPressed: () => _toggleAxisEdit(posteriorLine: true),
+              icon: const Icon(Icons.grid_on_outlined),
+              label: const Text('Chọn hai đầu rãnh chữ V và chóp lưỡi'),
+            ),
+            const Text(
+              'Không thấy nhú đài? Dùng viền sau nhìn thấy và chóp lưỡi.',
+              textAlign: TextAlign.center,
+            ),
+          ],
+          if (preview.base != null)
+            TextButton(
+              onPressed: _aligningAxis ? null : _toggleAxisEdit,
+              child: Text(_markingAxis ? 'Hủy chọn điểm' : 'Chọn lại hai điểm'),
+            ),
+        ],
+      ),
+      footer: Row(
+        children: [
+          Expanded(
+            child: OutlinedButton(
+              onPressed: _showCaptureStage,
+              child: const Text('Chụp lại'),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: FilledButton(
+              onPressed: _markingAxis ? null : _confirmPhoto,
+              child: const Text('Tiếp tục'),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildDetailsStage({
+    required String title,
+    required VoidCallback onBack,
+    required Widget content,
+    Widget? footer,
+    double contentInset = 14,
+  }) => Container(
+    color: BreathCareColors.background,
+    child: Column(
+      children: [
+        _CameraTopBar(title: title, onBack: onBack),
+        Expanded(
+          child: Align(
+            alignment: Alignment.topCenter,
+            child: ConstrainedBox(
+              constraints: const BoxConstraints(
+                maxWidth: BreathCareColors.maxContentWidth,
+              ),
+              child: SingleChildScrollView(
+                padding: EdgeInsets.symmetric(
+                  horizontal: contentInset,
+                  vertical: 8,
+                ),
+                child: content,
+              ),
+            ),
+          ),
+        ),
+        if (footer != null)
+          ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: BreathCareColors.maxContentWidth,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.fromLTRB(14, 8, 14, 12),
+              child: footer,
+            ),
+          ),
+      ],
+    ),
+  );
+
+  Widget _buildCaptureStage() {
+    return Container(
+      color: BreathCareColors.background,
+      child: SafeArea(
+        child: Column(
+          children: [
+            // 1. Top bar [X] và [?]
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 6),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  InkWell(
+                    onTap: widget.onBackToHome,
+                    borderRadius: BorderRadius.circular(21),
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: BreathCareColors.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: BreathCareColors.borderStrong,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Icon(
+                        Icons.arrow_back,
+                        color: BreathCareColors.primaryDark,
+                        size: 18,
+                      ),
+                    ),
+                  ),
+                  const Expanded(
+                    child: Text(
+                      'Chụp ảnh lưỡi',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: BreathCareColors.primaryDark,
+                      ),
+                    ),
+                  ),
+                  InkWell(
+                    onTap: _isTakingPhoto
+                        ? null
+                        : () => setState(() {
+                            _stage = CameraStage.guide;
+                            _closeCamera();
+                          }),
+                    borderRadius: BorderRadius.circular(21),
+                    child: Container(
+                      width: 42,
+                      height: 42,
+                      decoration: BoxDecoration(
+                        color: BreathCareColors.surface,
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: BreathCareColors.borderStrong,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: const Text(
+                        '?',
+                        style: TextStyle(
+                          fontSize: 18,
+                          fontWeight: FontWeight.bold,
+                          color: BreathCareColors.primaryDark,
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+
+            // 2. Hướng dẫn gọn để dành chiều cao cho hình camera.
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12),
+              child: TextButton.icon(
+                onPressed: _showQuickGuideDialog,
+                icon: const Icon(Icons.info_outline, size: 18),
+                label: const Text('Mẹo chụp ảnh rõ'),
+                style: TextButton.styleFrom(
+                  minimumSize: const Size(48, 48),
+                  textStyle: const TextStyle(fontSize: 11.5),
+                ),
+              ),
+            ),
+
+            // 3. Khung ngắm trọng tâm lưỡi chuẩn giải phẫu
+            Expanded(
+              child: ClipRRect(
+                borderRadius: BorderRadius.circular(12),
+                child: Container(
+                  key: const ValueKey('capture-camera-preview'),
+                  width: double.infinity,
+                  color: BreathCareColors.background,
+                  child: Stack(
+                    alignment: Alignment.center,
+                    children: [
+                      if (_cameraController != null)
+                        SizedBox.expand(
+                          child: FittedBox(
+                            fit: BoxFit.cover,
+                            child: SizedBox(
+                              width:
+                                  _cameraController!
+                                      .value
+                                      .previewSize
+                                      ?.height ??
+                                  1,
+                              height:
+                                  _cameraController!.value.previewSize?.width ??
+                                  1,
+                              child: CameraPreview(_cameraController!),
+                            ),
+                          ),
+                        )
+                      else
+                        Container(
+                          color: BreathCareColors.surfaceVariant,
+                          child: Center(
+                            child: SingleChildScrollView(
+                              padding: const EdgeInsets.all(8),
+                              child: Column(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.videocam_outlined,
+                                    size: 40,
+                                    color: BreathCareColors.primaryDark
+                                        .withValues(alpha: 0.65),
+                                  ),
+                                  const SizedBox(height: 10),
+                                  Text(
+                                    _cameraOpening && !_cameraUnavailable
+                                        ? 'Đang kết nối camera…'
+                                        : 'Bạn có thể chọn ảnh từ thư viện.',
+                                    textAlign: TextAlign.center,
+                                    style: const TextStyle(
+                                      fontSize: 12,
+                                      color: BreathCareColors.textSecondary,
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                      if (_cameraController != null)
+                        Positioned.fill(
+                          child: LayoutBuilder(
+                            builder: (context, constraints) {
+                              _viewport = constraints.biggest;
+                              return IgnorePointer(
+                                child: CustomPaint(
+                                  painter: _LiveTongueGuidePainter(
+                                    box: _autoCapture ? _liveBox : null,
+                                    ready:
+                                        _isTakingPhoto ||
+                                        _liveStatus == LiveTongueStatus.steady,
+                                  ),
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      if (_cameraController != null)
+                        Positioned(
+                          top: 8,
+                          right: 8,
+                          child: _buildCameraOptions(),
+                        ),
+                    ],
+                  ),
+                ),
+              ),
+            ),
+
+            // 4. Thẻ trạng thái hướng dẫn
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 4),
+              child: Container(
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 12,
+                  vertical: 6,
+                ),
+                decoration: BoxDecoration(
+                  color: BreathCareColors.surface,
+                  borderRadius: BorderRadius.circular(12),
+                  border: Border.all(color: BreathCareColors.borderStrong),
+                ),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: [
+                    Icon(
+                      _photoIssue == null
+                          ? Icons.check_circle
+                          : Icons.error_outline,
+                      size: 16,
+                      color: _photoIssue == null
+                          ? BreathCareColors.primaryDark
+                          : BreathCareColors.alertText,
+                    ),
+                    const SizedBox(width: 8),
+                    Flexible(
+                      child: Semantics(
+                        liveRegion: _photoIssue != null,
+                        child: Text(
+                          _captureMessage,
+                          textAlign: TextAlign.center,
+                          style: const TextStyle(
+                            fontSize: 11.5,
+                            color: BreathCareColors.textPrimary,
+                            height: 1.32,
+                          ),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+
+            // 5. Bộ điều khiển chụp ảnh & đổi camera
+            Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
+              child: Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  Expanded(
+                    child: _CaptureSideAction(
+                      icon: Icons.photo_library_outlined,
+                      label: 'Tải ảnh lên',
+                      onTap: _pickImageFromGallery,
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  InkWell(
+                    onTap: _changingFlash || _isTakingPhoto
+                        ? null
+                        : _takePhotoAndAnalyze,
+                    borderRadius: BorderRadius.circular(38),
+                    child: Container(
+                      width: 68,
+                      height: 68,
+                      padding: const EdgeInsets.all(6),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border: Border.all(
+                          color: BreathCareColors.primaryDark,
+                          width: 3,
+                        ),
+                      ),
+                      child: Container(
+                        decoration: BoxDecoration(
+                          shape: BoxShape.circle,
+                          color: BreathCareColors.primaryDark,
+                        ),
+                        alignment: Alignment.center,
+                        child: _isTakingPhoto
+                            ? const SizedBox(
+                                width: 28,
+                                height: 28,
+                                child: CircularProgressIndicator(
+                                  strokeWidth: 2.5,
+                                  color: Colors.white,
+                                ),
+                              )
+                            : const Icon(
+                                Icons.camera_alt,
+                                color: Colors.white,
+                                size: 30,
+                              ),
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Expanded(
+                    child: _CaptureSideAction(
+                      icon: Icons.flip_camera_ios,
+                      label: _isFrontCamera ? 'Camera trước' : 'Camera sau',
+                      onTap: _switchCamera,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCameraOptions() => Row(
+    mainAxisSize: MainAxisSize.min,
+    children: [
+      if (!_liveUnavailable) ...[
+        IconButton.filledTonal(
+          tooltip: _autoCapture ? 'Tắt tự chụp' : 'Bật tự chụp',
+          isSelected: _autoCapture,
+          onPressed: _isTakingPhoto
+              ? null
+              : () => setState(() {
+                  _autoCapture = !_autoCapture;
+                  _photoIssue = null;
+                  _resetScan();
+                }),
+          icon: Icon(
+            _autoCapture ? Icons.center_focus_strong : Icons.center_focus_weak,
+          ),
+        ),
+        const SizedBox(width: 8),
+      ],
+      IconButton.filledTonal(
+        tooltip: _hasFlash
+            ? (_flashOn ? 'Tắt flash' : 'Bật flash')
+            : 'Camera này không có flash',
+        onPressed: !_hasFlash || _changingFlash || _isTakingPhoto
+            ? null
+            : _toggleFlash,
+        icon: Icon(_flashOn ? Icons.flash_on : Icons.flash_off),
+      ),
+    ],
+  );
+
+  Widget _buildGuideStage() {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        // Banner minh họa tiêu chuẩn lâm sàng
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: BreathCareColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: BreathCareColors.border),
+          ),
+          child: Column(
+            children: [
+              ClipRRect(
+                borderRadius: BorderRadius.circular(10),
+                child: AspectRatio(
+                  aspectRatio: 2.2,
+                  child: Stack(
+                    fit: StackFit.expand,
+                    children: [
+                      Image.asset(
+                        'assets/images/guide_tongue_focus.png',
+                        fit: BoxFit.cover,
+                      ),
+                      Align(
+                        alignment: Alignment.bottomCenter,
+                        child: Container(
+                          margin: const EdgeInsets.only(bottom: 6),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 3,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.70),
+                            borderRadius: BorderRadius.circular(6),
+                          ),
+                          child: const Text(
+                            'TRƯỚC KHI CHỤP',
+                            style: TextStyle(
+                              fontSize: 10,
+                              fontWeight: FontWeight.bold,
+                              color: Colors.white,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              ),
+              const SizedBox(height: 8),
+              const Text(
+                'Chụp ảnh bề mặt lưỡi',
+                style: TextStyle(
+                  fontSize: 15,
+                  fontWeight: FontWeight.bold,
+                  color: BreathCareColors.textPrimary,
+                ),
+              ),
+              const SizedBox(height: 2),
+              const Text(
+                'Chụp rõ toàn bộ lưỡi, từ gốc đến đầu, dưới ánh sáng đều.',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 11.5,
+                  color: BreathCareColors.textSecondary,
+                  height: 1.32,
+                ),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        // 3 quy tắc chụp ảnh đạt chuẩn
+        Container(
+          padding: const EdgeInsets.all(12),
+          decoration: BoxDecoration(
+            color: BreathCareColors.surface,
+            borderRadius: BorderRadius.circular(14),
+            border: Border.all(color: BreathCareColors.border),
+          ),
+          child: Column(
+            children: [
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Expanded(
+                    child: Text(
+                      '3 mẹo chụp ảnh rõ',
+                      overflow: TextOverflow.ellipsis,
+                      style: TextStyle(
+                        fontSize: 14,
+                        fontWeight: FontWeight.w600,
+                        color: BreathCareColors.textPrimary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 8),
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 6,
+                      vertical: 2,
+                    ),
+                    decoration: BoxDecoration(
+                      color: BreathCareColors.primaryTint,
+                      borderRadius: BorderRadius.circular(6),
+                    ),
+                    child: const Text(
+                      'ẢNH THỰC TẾ',
+                      style: TextStyle(
+                        fontSize: 9.5,
+                        fontWeight: FontWeight.bold,
+                        color: BreathCareColors.primaryDark,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+              const SizedBox(height: 8),
+              const _GuidePhotoCard(
+                imagePath: 'assets/images/guide_posture_standard.png',
+                stepNumber: '1',
+                title: 'Há to miệng và đưa lưỡi ra',
+                description: 'Thả lỏng hàm và đưa lưỡi ra vừa đủ để thấy toàn bộ bề mặt.',
+              ),
+              const SizedBox(height: 8),
+              const _GuidePhotoCard(
+                imagePath: 'assets/images/guide_tongue_focus.png',
+                stepNumber: '2',
+                title: 'Căn lưỡi ở chính giữa khung',
+                description:
+                    'Để đầu lưỡi và hai bên lưỡi nằm trọn trong khung.',
+              ),
+              const SizedBox(height: 8),
+              const _GuidePhotoCard(
+                imagePath: 'assets/images/guide_lighting_environment.png',
+                stepNumber: '3',
+                title: 'Chọn nơi sáng đều',
+                description: 'Quay về phía ánh sáng. Tránh để gốc lưỡi bị tối hoặc ảnh bị lóa.',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+
+        Material(
+          color: BreathCareColors.surface,
+          borderRadius: BorderRadius.circular(14),
+          clipBehavior: Clip.antiAlias,
+          child: const ExpansionTile(
+            leading: Icon(Icons.grid_on_outlined),
+            title: Text('Từ ảnh chụp đến kết quả'),
+            subtitle: Text('Cách kiểm tra lưới và cách ứng dụng phân tích ảnh'),
+            childrenPadding: EdgeInsets.fromLTRB(16, 0, 16, 16),
+            expandedCrossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              _CaptureStep(
+                title: '1. Chụp hoặc tải ảnh lên',
+                text: 'Giữ máy ổn định để tự chụp hoặc bấm nút chụp. Ứng dụng tìm lưỡi và vẽ đường viền. Nếu viền bỏ sót một phần lưỡi, hãy chụp lại.',
+              ),
+              _CaptureStep(
+                title: '2. Kiểm tra sáu vùng',
+                text: 'Kiểm tra trục dọc theo rãnh giữa. Nếu thấy rõ rãnh chữ V, chạm lần lượt hai đầu rãnh rồi chạm chóp lưỡi. Nếu không, dùng giữa viền sau nhìn thấy và chóp lưỡi. A, B, C ở nửa sau và D, E, F ở nửa trước.',
+              ),
+              _CaptureStep(
+                title: '3. Xác nhận đúng người',
+                text: 'Nhấn Tiếp tục, xác nhận người trong ảnh rồi mở bảng hỏi. Trong lúc bạn trả lời, ứng dụng kiểm tra độ nét, ánh sáng và ước tính phần rêu trong từng vùng.',
+              ),
+              _CaptureStep(
+                title: '4. Xem kết quả',
+                text: 'Hoàn tất bảng hỏi và mở mục Phân tích. Tỷ lệ phần trăm cho biết diện tích nghi có rêu trong mỗi vùng. Bạn có thể xem lại ảnh và kết quả trong Lịch sử.',
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 10),
+        Material(
+          color: BreathCareColors.primary,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            onTap: _showCaptureStage,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 44),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(Icons.camera_alt, color: Colors.white, size: 18),
+                  SizedBox(width: 8),
+                  Flexible(
+                    child: Text(
+                      'Mở camera',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 14.5,
+                        fontWeight: FontWeight.w600,
+                        color: Colors.white,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+        const SizedBox(height: 8),
+        Material(
+          color: BreathCareColors.surface,
+          borderRadius: BorderRadius.circular(12),
+          child: InkWell(
+            onTap: _pickImageFromGallery,
+            borderRadius: BorderRadius.circular(12),
+            child: Container(
+              constraints: const BoxConstraints(minHeight: 40),
+              padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 9),
+              decoration: BoxDecoration(
+                borderRadius: BorderRadius.circular(12),
+                border: Border.all(color: BreathCareColors.border),
+              ),
+              child: const Row(
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  Icon(
+                    Icons.file_upload,
+                    color: BreathCareColors.primary,
+                    size: 16,
+                  ),
+                  SizedBox(width: 6),
+                  Flexible(
+                    child: Text(
+                      'Chọn ảnh có sẵn',
+                      textAlign: TextAlign.center,
+                      style: TextStyle(
+                        fontSize: 13.5,
+                        fontWeight: FontWeight.w500,
+                        color: BreathCareColors.primary,
+                      ),
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _CameraTopBar extends StatelessWidget {
+  final String title;
+  final VoidCallback onBack;
+
+  const _CameraTopBar({required this.title, required this.onBack});
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      width: double.infinity,
+      decoration: const BoxDecoration(
+        color: BreathCareColors.surface,
+        border: Border(bottom: BorderSide(color: BreathCareColors.border)),
+      ),
+      child: SafeArea(
+        bottom: false,
+        child: Center(
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: BreathCareColors.maxContentWidth,
+            ),
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: Row(
+                children: [
+                  InkWell(
+                    onTap: onBack,
+                    borderRadius: BorderRadius.circular(10),
+                    child: Container(
+                      constraints: const BoxConstraints(
+                        minWidth: 38,
+                        minHeight: 38,
+                      ),
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: BreathCareColors.surface,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(color: BreathCareColors.border),
+                      ),
+                      child: const Icon(
+                        Icons.arrow_back,
+                        size: 18,
+                        color: BreathCareColors.primary,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 12),
+                  Expanded(
+                    child: Column(
+                      crossAxisAlignment: CrossAxisAlignment.start,
+                      children: [
+                        const Text(
+                          'BREATHCARE',
+                          style: TextStyle(
+                            fontSize: 10.5,
+                            fontWeight: FontWeight.bold,
+                            color: BreathCareColors.primary,
+                            letterSpacing: 0.8,
+                          ),
+                        ),
+                        Text(
+                          title,
+                          style: const TextStyle(
+                            fontSize: 16,
+                            fontWeight: FontWeight.w600,
+                            color: BreathCareColors.textPrimary,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _CaptureSideAction extends StatelessWidget {
+  final IconData icon;
+  final String label;
+  final VoidCallback onTap;
+
+  const _CaptureSideAction({
+    required this.icon,
+    required this.label,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Padding(
+        padding: const EdgeInsets.all(4),
+        child: Column(
+          children: [
+            Container(
+              width: 46,
+              height: 46,
+              decoration: BoxDecoration(
+                color: BreathCareColors.surface,
+                shape: BoxShape.circle,
+                border: Border.all(color: BreathCareColors.borderStrong),
+              ),
+              alignment: Alignment.center,
+              child: Icon(icon, color: BreathCareColors.primaryDark, size: 20),
+            ),
+            const SizedBox(height: 4),
+            Text(
+              label,
+              textAlign: TextAlign.center,
+              style: const TextStyle(
+                fontSize: 11,
+                color: BreathCareColors.textSecondary,
+                fontWeight: FontWeight.w500,
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+}
+
+class _CaptureStep extends StatelessWidget {
+  const _CaptureStep({required this.title, required this.text});
+
+  final String title;
+  final String text;
+
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(
+          title,
+          style: const TextStyle(
+            fontWeight: FontWeight.w600,
+            color: BreathCareColors.primaryDark,
+          ),
+        ),
+        const SizedBox(height: 4),
+        Text(text, style: const TextStyle(height: 1.4)),
+      ],
+    ),
+  );
+}
+
+class _GuidePhotoCard extends StatelessWidget {
+  final String imagePath;
+  final String stepNumber;
+  final String title;
+  final String description;
+
+  const _GuidePhotoCard({
+    required this.imagePath,
+    required this.stepNumber,
+    required this.title,
+    required this.description,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: const EdgeInsets.all(8),
+      decoration: BoxDecoration(
+        color: BreathCareColors.background,
+        borderRadius: BorderRadius.circular(10),
+        border: Border.all(color: BreathCareColors.border),
+      ),
+      child: Row(
+        children: [
+          ClipRRect(
+            borderRadius: BorderRadius.circular(8),
+            child: Image.asset(
+              imagePath,
+              width: 68,
+              height: 60,
+              fit: BoxFit.cover,
+            ),
+          ),
+          const SizedBox(width: 10),
+          Expanded(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Row(
+                  children: [
+                    Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 1,
+                      ),
+                      decoration: const BoxDecoration(
+                        color: BreathCareColors.primary,
+                        shape: BoxShape.circle,
+                      ),
+                      child: Text(
+                        stepNumber,
+                        style: const TextStyle(
+                          fontSize: 9.5,
+                          fontWeight: FontWeight.bold,
+                          color: Colors.white,
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 5),
+                    Expanded(
+                      child: Text(
+                        title,
+                        style: const TextStyle(
+                          fontSize: 12.5,
+                          fontWeight: FontWeight.bold,
+                          color: BreathCareColors.textPrimary,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+                const SizedBox(height: 2),
+                Text(
+                  description,
+                  style: const TextStyle(
+                    fontSize: 11,
+                    color: BreathCareColors.textSecondary,
+                    height: 1.32,
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DialogStepRow extends StatelessWidget {
+  final String imagePath;
+  final String title;
+  final String description;
+
+  const _DialogStepRow({
+    required this.imagePath,
+    required this.title,
+    required this.description,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(
+      children: [
+        ClipRRect(
+          borderRadius: BorderRadius.circular(8),
+          child: Image.asset(
+            imagePath,
+            width: 52,
+            height: 52,
+            fit: BoxFit.cover,
+          ),
+        ),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                title,
+                style: const TextStyle(
+                  fontSize: 12.5,
+                  fontWeight: FontWeight.bold,
+                  color: BreathCareColors.textPrimary,
+                ),
+              ),
+              Text(
+                description,
+                style: const TextStyle(
+                  fontSize: 11,
+                  color: BreathCareColors.textSecondary,
+                  height: 1.35,
+                ),
+              ),
+            ],
+          ),
+        ),
+      ],
+    );
+  }
+}
+
+class _LiveTongueGuidePainter extends CustomPainter {
+  const _LiveTongueGuidePainter({required this.box, required this.ready});
+
+  final Rect? box;
+  final bool ready;
+
+  @override
+  void paint(Canvas canvas, Size size) {
+    final guide = liveTongueGuide(size);
+    final window = RRect.fromRectAndRadius(guide, const Radius.circular(18));
+    final shade = Path()
+      ..fillType = PathFillType.evenOdd
+      ..addRect(Offset.zero & size)
+      ..addRRect(window);
+    canvas.drawPath(shade, Paint()..color = const Color(0x55000000));
+    canvas.drawRRect(
+      window,
+      Paint()
+        ..color = ready ? const Color(0xFF62EBB3) : const Color(0xBFFFFFFF)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2,
+    );
+    final tongue = box;
+    if (tongue == null) return;
+    canvas.drawRRect(
+      RRect.fromRectAndRadius(tongue, const Radius.circular(5)),
+      Paint()
+        ..color = ready ? const Color(0xFF62EBB3) : const Color(0xFFFFD180)
+        ..style = PaintingStyle.stroke
+        ..strokeWidth = 2.5,
+    );
+  }
+
+  @override
+  bool shouldRepaint(covariant _LiveTongueGuidePainter oldDelegate) =>
+      box != oldDelegate.box || ready != oldDelegate.ready;
+}

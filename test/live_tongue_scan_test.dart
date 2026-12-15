@@ -1,0 +1,150 @@
+import 'dart:typed_data';
+import 'dart:ui';
+
+import 'package:flutter_test/flutter_test.dart';
+import 'package:mobileapp/engine/vision/live_tongue_scan.dart';
+import 'package:mobileapp/engine/vision/tongue_model_adapters.dart';
+import 'package:mobileapp/engine/vision/vision_types.dart';
+
+void main() {
+  test('Auto capture waits for three stable boxes and rejects short or clipped tongues', () {
+    final gate = LiveTongueGate();
+    const guide = Rect.fromLTWH(60, 90, 180, 240);
+    const centered = Rect.fromLTWH(100, 134, 100, 152);
+    LiveTongueStatus check(Rect? box, int ms, {double confidence = .9}) =>
+        gate.check(box, guide, confidence, Duration(milliseconds: ms));
+
+    expect(check(centered, 0, confidence: .2), LiveTongueStatus.searching);
+    expect(
+      check(const Rect.fromLTWH(100, 139, 100, 110), 100),
+      LiveTongueStatus.closer,
+    );
+    expect(
+      check(centered.shift(const Offset(0, 60)), 200),
+      LiveTongueStatus.align,
+    );
+    expect(check(centered, 300), LiveTongueStatus.steady);
+    expect(check(centered, 525), LiveTongueStatus.steady);
+    expect(check(centered, 750), LiveTongueStatus.capture);
+    expect(check(null, 980), LiveTongueStatus.searching);
+    expect(check(centered, 1210), LiveTongueStatus.steady);
+    expect(
+      check(centered.shift(const Offset(28, 0)), 1440),
+      LiveTongueStatus.steady,
+    );
+    expect(check(centered, 2400), LiveTongueStatus.steady);
+  });
+
+  test('Live box mirrors and fits the preview using its center crop', () {
+    const detection = Detection(
+      box: PixelBox(left: 70, top: 120, right: 130, bottom: 240),
+      confidence: .9,
+    );
+    const image = Size(240, 320);
+    const viewport = Size(300, 600);
+    final normal = liveTongueBox(detection, image, viewport, mirror: false);
+    final mirrored = liveTongueBox(detection, image, viewport, mirror: true);
+    expect(normal, const Rect.fromLTRB(56.25, 225, 168.75, 450));
+    expect(mirrored.left, viewport.width - normal.right);
+    expect(mirrored.right, viewport.width - normal.left);
+    expect(mirrored.top, normal.top);
+  });
+
+  test('A stable detector box needs a complete segmented surface', () {
+    final gate = LiveTongueGate();
+    const guide = Rect.fromLTWH(60, 90, 180, 240);
+    const detectorBox = Rect.fromLTWH(100, 134, 100, 152);
+    const shortSurface = Rect.fromLTWH(106, 150, 84, 102);
+    const clippedSurface = Rect.fromLTWH(106, 150, 84, 181);
+
+    expect(
+      gate.check(detectorBox, guide, .92, Duration.zero),
+      LiveTongueStatus.steady,
+    );
+    expect(
+      gate.check(detectorBox, guide, .92, const Duration(milliseconds: 225)),
+      LiveTongueStatus.steady,
+    );
+    expect(
+      gate.check(detectorBox, guide, .92, const Duration(milliseconds: 450)),
+      LiveTongueStatus.capture,
+    );
+    expect(
+      gate.confirmSurface(shortSurface, guide, .92),
+      LiveTongueStatus.closer,
+    );
+    expect(
+      gate.check(detectorBox, guide, .92, const Duration(milliseconds: 675)),
+      LiveTongueStatus.steady,
+    );
+    expect(
+      gate.confirmSurface(clippedSurface, guide, .92),
+      LiveTongueStatus.align,
+    );
+    expect(gate.confirmSurface(null, guide, .92), LiveTongueStatus.searching);
+    expect(
+      gate.confirmSurface(detectorBox, guide, .92),
+      LiveTongueStatus.capture,
+    );
+  });
+
+  test('Live detection prefers a valid tongue inside the guide', () async {
+    final detector = Yolo11nTongueDetector(
+      runner: _TwoTongueRunner(),
+      size: 32,
+    );
+    final frame = RgbImage(width: 32, height: 32, pixels: Int32List(32 * 32));
+    final gate = LiveTongueGate();
+    const extent = Size(32, 32);
+    const guide = Rect.fromLTRB(14, 0, 36, 32);
+
+    final strongest = await detector.detect(frame);
+    final framed = await detector.detect(
+      frame,
+      preferred: (candidate) => gate.fitsGuide(
+        liveTongueBox(candidate, extent, extent, mirror: false),
+        guide,
+        candidate.confidence,
+      ),
+    );
+    expect(strongest?.box.left, 3);
+    expect(framed?.box.left, 20);
+  });
+}
+
+class _TwoTongueRunner implements TensorRunner {
+  @override
+  Future<TensorData> run(Float32List values, Int32List shape) async =>
+      TensorData(
+        values: Float32List.fromList([
+          3,
+          5,
+          14,
+          26,
+          .96,
+          0,
+          20,
+          5,
+          28,
+          26,
+          .80,
+          0,
+          double.nan,
+          5,
+          26,
+          30,
+          .98,
+          0,
+          20,
+          5,
+          28,
+          26,
+          double.nan,
+          0,
+        ]),
+        shape: Int32List.fromList([1, 4, 6]),
+      );
+
+  @override
+  void close() {}
+}

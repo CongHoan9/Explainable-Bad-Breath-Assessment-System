@@ -1,0 +1,59 @@
+name: mobileapp
+description: "BreathCare AI - Ứng dụng di động hỗ trợ đánh giá nguy cơ và phân tích nguyên nhân hôi miệng (Multimodal AI + Fuzzy Knowledge Graph)"
+publish_to: 'none'
+version: 1.0.50+50
+
+environment:
+  sdk: ^3.14.0
+
+dependencies:
+  flutter:
+    sdk: flutter
+  material_ui: ^1.1.0
+  cupertino_icons: ^1.0.8
+  image_picker: ^1.1.2
+  camera: ^0.11.0+4
+  sqflite: ^2.4.6
+  sqflite_common_ffi: ^2.4.7
+  path_provider: ^2.1.6
+  path: ^1.9.1
+  crypto: ^3.0.8
+  cryptography: ^2.9.0
+  flutter_secure_storage: ^11.2.0
+  google_sign_in: 7.2.0
+
+dev_dependencies:
+  flutter_test:
+    sdk: flutter
+  flutter_lints: ^6.0.0
+
+flutter:
+  uses-material-design: true
+
+  assets:
+    - assets/questionnaire_pack.json
+    - assets/models/tongue_pipeline.json
+    - assets/models/research/yolo11n_tongue_surface_v3.onnx
+    - assets/models/research/mobile_unet_capture_v4.onnx
+    - assets/models/research/mobilenet_iqa_auto.onnx
+    - assets/models/research/mobile_unet.onnx
+    - assets/models/research/tongue_coating_color_v1.onnx
+    - assets/models/research/tongue_coating_color_v1.json
+    - assets/models/litert/manifest.json
+    - assets/models/litert/config.json
+    - assets/models/litert/models/iqa.tflite
+    - assets/models/litert/models/encoder.tflite
+    - assets/models/litert/models/tongue.tflite
+    - assets/models/litert/models/decoder.tflite
+    - assets/images/guide_lighting_environment.png
+    - assets/images/google_g.png
+    - assets/images/breathcare_mark.png
+    - assets/images/guide_posture_standard.png
+    - assets/images/guide_step1_pose.jpg
+    - assets/images/guide_step2_tongue.jpg
+    - assets/images/guide_step3_light.jpg
+    - assets/images/guide_tongue_focus.png
+    - assets/images/sample_qlf_tongue.jpg
+    - assets/images/sample_real_tongue.jpg
+    - assets/images/sample_tongue_clinical.jpg
+    - assets/images/sample_tongue_qlf.jpg

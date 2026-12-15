@@ -1,0 +1,67 @@
+{
+  "schema_version": 1,
+  "task": "image_level_multilabel_tongue_coating_color",
+  "architecture": "torchvision MobileNetV3-Large",
+  "input": {
+    "name": "image",
+    "shape": [
+      1,
+      3,
+      224,
+      224
+    ],
+    "dtype": "float32",
+    "channels": "RGB",
+    "mean": [
+      0.485,
+      0.456,
+      0.406
+    ],
+    "std": [
+      0.229,
+      0.224,
+      0.225
+    ],
+    "padding_rgb": [
+      0,
+      0,
+      0
+    ],
+    "resize": "PIL bilinear aspect-preserving letterbox",
+    "scope": "Segmented whole tongue with black background"
+  },
+  "output": {
+    "name": "color_logits",
+    "labels": [
+      "black",
+      "grey",
+      "white",
+      "yellow"
+    ],
+    "activation": "sigmoid",
+    "thresholds": [
+      0.49999999999999994,
+      0.3,
+      0.44999999999999996,
+      0.35
+    ],
+    "multi_label": true
+  },
+  "onnx": {
+    "sha256": "52d869e5d65186636155c199e6d9584f60c1f87ce78c742fc74e6704bcc37367",
+    "bytes": 16818636,
+    "onnx_checker": "passed",
+    "cpu_inference": "passed",
+    "max_test_logit_error": 4.5299530029296875e-05,
+    "test_images_checked": 8
+  },
+  "label_reference": "roboflow_tongue_coating_color_v2_image_labels",
+  "limits": [
+    "Not a pixel coating mask, coating-presence test, regional score, WTCI or diagnosis.",
+    "No no-coating negative class in training.",
+    "Subject and source identities unavailable; duplicate audit cannot prove independence.",
+    "Small test set; report unsupported classes explicitly."
+  ],
+  "dataset_source": "https://universe.roboflow.com/tongue-xtu6h/tongue-coating-color",
+  "license": "CC BY 4.0"
+}

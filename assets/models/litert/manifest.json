@@ -1,0 +1,270 @@
+{
+  "schema_version": 2,
+  "bundle": "iqa-tongue-coating-litert",
+  "status": "experimental",
+  "total_model_bytes": 19728912,
+  "precision": "Nonuniform 8-bit weight lookup and FP16 storage for smaller eligible constants, with FP32 computation and I/O.",
+  "coating_decoder": "Pretrained MobileSAM",
+  "runtime_tested": "LiteRT 2.1.2 CPU on Windows",
+  "android_verified": false,
+  "execution_order": [
+    "iqa",
+    "encoder",
+    "tongue",
+    "encoder",
+    "decoder"
+  ],
+  "models": [
+    {
+      "id": "iqa",
+      "path": "models/iqa.tflite",
+      "model": "MobileNetV3-Small",
+      "role": "Image quality assessment",
+      "bytes": 1626924,
+      "sha256": "b043e3fe774cf5b588b29a36ab253a3c52914df34ba94df96597619a33f57b01",
+      "inputs": [
+        {
+          "name": "image",
+          "dtype": "float32",
+          "shape": [
+            1,
+            224,
+            224,
+            3
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "logits",
+          "dtype": "float32",
+          "shape": [
+            1,
+            8
+          ]
+        }
+      ]
+    },
+    {
+      "id": "encoder",
+      "path": "models/encoder.tflite",
+      "model": "MobileSAM TinyViT",
+      "role": "Shared image encoder",
+      "bytes": 7215260,
+      "sha256": "7cb28d2121d2884b13da0591a9f9220108dcbfe37a0789a31d4227193b843745",
+      "inputs": [
+        {
+          "name": "rgb",
+          "dtype": "float32",
+          "shape": [
+            1,
+            1024,
+            1024,
+            3
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "embedding",
+          "dtype": "float32",
+          "shape": [
+            1,
+            256,
+            64,
+            64
+          ]
+        }
+      ]
+    },
+    {
+      "id": "tongue",
+      "path": "models/tongue.tflite",
+      "model": "MobileSAMv2 tongue head",
+      "role": "Whole-tongue mask",
+      "bytes": 5582136,
+      "sha256": "1e37d17b95ea9cb975820e59ed56f57854799effe10721bd1d0037895d857c11",
+      "inputs": [
+        {
+          "name": "embedding",
+          "dtype": "float32",
+          "shape": [
+            1,
+            64,
+            64,
+            256
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "tongue_probability",
+          "dtype": "float32",
+          "shape": [
+            1,
+            1,
+            256,
+            256
+          ]
+        }
+      ]
+    },
+    {
+      "id": "decoder",
+      "path": "models/decoder.tflite",
+      "model": "MobileSAM prompt encoder and mask decoder",
+      "role": "Proposed coating mask",
+      "bytes": 5304592,
+      "sha256": "072ffdb9a1fa1006bc349952eaaebd1ae5ba4b09a513a557a9e14f3566882096",
+      "inputs": [
+        {
+          "name": "embedding",
+          "dtype": "float32",
+          "shape": [
+            1,
+            64,
+            64,
+            256
+          ]
+        },
+        {
+          "name": "coords",
+          "dtype": "float32",
+          "shape": [
+            1,
+            2,
+            -1
+          ]
+        },
+        {
+          "name": "labels",
+          "dtype": "float32",
+          "shape": [
+            1,
+            -1
+          ]
+        },
+        {
+          "name": "mask_input",
+          "dtype": "float32",
+          "shape": [
+            1,
+            256,
+            256,
+            1
+          ]
+        },
+        {
+          "name": "has_mask",
+          "dtype": "float32",
+          "shape": [
+            1
+          ]
+        },
+        {
+          "name": "orig_size",
+          "dtype": "float32",
+          "shape": [
+            2
+          ]
+        }
+      ],
+      "outputs": [
+        {
+          "name": "logits",
+          "dtype": "float32",
+          "shape": [
+            -1,
+            -1,
+            -1,
+            -1
+          ]
+        },
+        {
+          "name": "scores",
+          "dtype": "float32",
+          "shape": [
+            -1,
+            4
+          ]
+        },
+        {
+          "name": "low_res",
+          "dtype": "float32",
+          "shape": [
+            -1,
+            -1,
+            -1,
+            -1
+          ]
+        }
+      ]
+    }
+  ],
+  "tasks": {
+    "iqa": {
+      "execution_order": [
+        "iqa"
+      ],
+      "input": "Preprocessed 224x224 RGB image.",
+      "output": {
+        "tensor": "logits",
+        "activation": "sigmoid",
+        "labels": [
+          "no_tongue",
+          "incomplete_tongue",
+          "tilted_image",
+          "occluded",
+          "blurred",
+          "underexposed",
+          "overexposed",
+          "good_quality"
+        ]
+      },
+      "model_files": [
+        "models/iqa.tflite"
+      ],
+      "model_bytes": 1626924
+    },
+    "tongue_detect": {
+      "execution_order": [
+        "encoder",
+        "tongue"
+      ],
+      "input": "Preprocessed full RGB image at 1024x1024.",
+      "output": {
+        "tensor": "tongue_probability",
+        "threshold": 0.4,
+        "postprocessing": "Keep the largest connected component and map it back to the input image."
+      },
+      "model_files": [
+        "models/encoder.tflite",
+        "models/tongue.tflite"
+      ],
+      "model_bytes": 12797396
+    },
+    "coating_detect": {
+      "execution_order": [
+        "encoder",
+        "decoder"
+      ],
+      "input": "Tongue crop and prompts in the resized crop coordinate system.",
+      "upstream_for_automatic_full_image": [
+        "tongue_detect"
+      ],
+      "output": {
+        "tensors": [
+          "logits",
+          "scores",
+          "low_res"
+        ],
+        "postprocessing": "Select candidates with prompts and color evidence, suppress glare and intersect with the tongue mask."
+      },
+      "model_files": [
+        "models/encoder.tflite",
+        "models/decoder.tflite"
+      ],
+      "model_bytes": 12519852
+    }
+  }
+}

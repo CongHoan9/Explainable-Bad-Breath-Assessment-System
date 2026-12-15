@@ -1,0 +1,22 @@
+{
+  "k": 4,
+  "delta": 8.0,
+  "positive": 15,
+  "negative": 5,
+  "box": true,
+  "components": true,
+  "reflection": true,
+  "selection": true,
+  "refinement": true,
+  "seed": 37,
+  "min_area": 20,
+  "blur": 45,
+  "low": 28,
+  "high": 235,
+  "contrast": 18,
+  "min_resolution": 160,
+  "clipped_fraction": 0.18,
+  "glare_fraction": 0.18,
+  "point_spacing": 5,
+  "max_groups": 5
+}

@@ -1,0 +1,16 @@
+{
+  "seed": 42,
+  "run_name": "available_labels_001",
+  "dataset_dir": "dataset/v3_pipeline",
+  "image_size": 320,
+  "batch_size": 8,
+  "epochs": 30,
+  "patience": 8,
+  "learning_rate": 0.0001,
+  "detection_epochs": 30,
+  "iqa_image_size": 224,
+  "iqa_batch_size": 32,
+  "iqa_epochs": 12,
+  "iqa_patience": 4,
+  "iqa_learning_rate": 0.0003
+}

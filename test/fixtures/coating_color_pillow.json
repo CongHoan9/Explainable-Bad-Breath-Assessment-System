@@ -1,0 +1,29 @@
+{
+  "reference": "Pillow ImageOps.pad / BILINEAR; RGB on masked black background",
+  "cases": [
+    {
+      "width": 37,
+      "height": 53,
+      "crop_to_tongue": false,
+      "rgb_sha256": "00e1591906dae5d999652fd07e8f356a04fcde09d9b42a43b26dffce1eb88582"
+    },
+    {
+      "width": 211,
+      "height": 315,
+      "crop_to_tongue": false,
+      "rgb_sha256": "38f364728dce7bfda64431e994ec8ca55eb51e5792a7b6c86bd1cae00b2b5225"
+    },
+    {
+      "width": 513,
+      "height": 121,
+      "crop_to_tongue": false,
+      "rgb_sha256": "f67cca1915252bb76546d8150eaf712019eeb27a305d7bcc13dde3201127b1b6"
+    },
+    {
+      "width": 211,
+      "height": 315,
+      "crop_to_tongue": true,
+      "rgb_sha256": "c9613eccc9655bf8fe475782b36e39b4ae5710b319b3f5c49ce92537ee5cd49d"
+    }
+  ]
+}

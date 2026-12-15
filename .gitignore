@@ -1,4 +1,43 @@
-/test/
-/tests/
-/reports/
-/diagrams/
+# Flutter generated files
+.dart_tool/
+.packages
+.pub/
+.pub-cache/
+.flutter-plugins
+.flutter-plugins-dependencies
+build/
+coverage/
+**/doc/api/
+*.iml
+
+# Local development settings
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+.env
+.env.*
+!.env.example
+
+# Android local build state and signing keys
+android/local.properties
+android/.gradle/
+android/.kotlin/
+android/key.properties
+*.jks
+*.keystore
+*.apk
+*.aab
+
+# iOS and Windows generated files
+ios/Pods/
+ios/.symlinks/
+ios/Flutter/Generated.xcconfig
+ios/Flutter/flutter_export_environment.sh
+**/ephemeral/
+**/xcuserdata/
+*.xcuserstate
+
+# Python cache
+__pycache__/
+*.pyc
