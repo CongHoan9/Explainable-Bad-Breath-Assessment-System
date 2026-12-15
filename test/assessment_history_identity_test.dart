@@ -474,7 +474,7 @@ void main() {
       );
       await tester.tap(find.text('Chụp cho người khác'));
       await tester.pumpAndSettle();
-      expect(find.byKey(const ValueKey('person-age')), findsNothing);
+      expect(find.byKey(const ValueKey('person-age')), findsOneWidget);
       for (final field in tester.widgetList<TextFormField>(
         find.byType(TextFormField),
       )) {

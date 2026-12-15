@@ -131,6 +131,10 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
   bool _openingAssessmentChat = false;
   int _screenVisit = 0;
   AssessmentPerson? _assessmentPerson;
+  AssessmentHistorySummary? _previousVisit;
+  List<Question> get _visitQuestions => _previousVisit == null
+      ? WeightedQuestionnaire.questions
+      : WeightedQuestionnaire.followUpQuestions;
   bool _savingAssessment = false;
   bool _historyEntry = false;
   int _historyRequest = 0;
@@ -680,12 +684,20 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
       return;
     }
 
-    final questions = WeightedQuestionnaire.questions;
-    if (questions.any((q) => !q.validateSelection(userAnswers[q.id] ?? {}))) {
+    final questions = WeightedQuestionnaire.visible(
+      _visitQuestions,
+      userAnswers,
+    );
+    if (questions.any(
+          (q) => !q.isComplete(userAnswers[q.id] ?? {}, userDetails[q.id]),
+        ) ||
+        userAnswers.length != questions.length) {
       return;
     }
     final evaluatedBase = WeightedAssessment.evaluate(
       tongue: confirmedCapture.modelOutput,
+      person: person,
+      previous: _previousVisit,
       answers: userAnswers,
     );
     final evaluatedResult = evaluatedBase.copyWith(
@@ -1226,6 +1238,19 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
               );
             }
             if (!mounted || _currentScreen != AppScreenState.person) return;
+            final previous = await AssessmentHistoryRepository.instance
+                .latestFor(person);
+            if (!mounted || _currentScreen != AppScreenState.person) return;
+            _previousVisit = null;
+            if (previous != null) {
+              final followUp = await chooseQuestionnaire(context, previous);
+              if (!mounted ||
+                  _currentScreen != AppScreenState.person ||
+                  followUp == null) {
+                return;
+              }
+              if (followUp) _previousVisit = previous;
+            }
             _navigate(
               AppScreenState.quiz,
               recognizedCapture: _recognizedTongueCapture,
@@ -1237,7 +1262,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
 
       case AppScreenState.quiz:
         return BreathCareQuizScreen(
-          questions: WeightedQuestionnaire.questions,
+          questions: _visitQuestions,
           isSaving: _savingAssessment,
           assessedPersonLabel: _assessmentPerson?.displayLabel,
           onBack: _goBack,

@@ -118,6 +118,11 @@ class Question {
       : '(chọn nhiều đáp án · tối đa $soCauToiDa)';
 
   /// Kiểm tra tính hợp lệ của danh sách lựa chọn
+  bool isComplete(Set<String> selectedIds, String? detail) =>
+      validateSelection(selectedIds) &&
+      (detail?.trim().isNotEmpty == true ||
+          !luachon.any((o) => o.requiresDetail && selectedIds.contains(o.id)));
+
   bool validateSelection(Set<String> selectedIds) {
     if (selectedIds.isEmpty) return false;
     if (selectedIds.length > soCauToiDa) return false;
@@ -345,7 +350,12 @@ class FullAssessmentResult {
   final double extraOralRiskScore;
   final double? imageRiskScore;
   final bool usesWeightedQuestionnaire;
-  int? get weightedTotal => imageRiskScore == null
+  final String consultationIntro;
+  final String consultationBranch;
+  final String? previousAssessmentId;
+  final double? baselinePosteriorCoverage;
+  bool get isFollowUp => previousAssessmentId != null;
+  int? get weightedTotal => isFollowUp || imageRiskScore == null
       ? null
       : (imageRiskScore! + oralRiskScore + extraOralRiskScore).round();
   final int nextRecheckDays;
@@ -370,6 +380,10 @@ class FullAssessmentResult {
     this.extraOralRiskScore = 0.0,
     this.imageRiskScore,
     this.usesWeightedQuestionnaire = false,
+    this.consultationIntro = '',
+    this.consultationBranch = '',
+    this.previousAssessmentId,
+    this.baselinePosteriorCoverage,
     this.nextRecheckDays = 7,
     this.treatmentAdviceSteps = const <String>[],
   }) : id = id ?? 'BC-${DateTime.now().millisecondsSinceEpoch % 100000}';
@@ -393,6 +407,10 @@ class FullAssessmentResult {
     double? extraOralRiskScore,
     double? imageRiskScore,
     bool? usesWeightedQuestionnaire,
+    String? consultationIntro,
+    String? consultationBranch,
+    String? previousAssessmentId,
+    double? baselinePosteriorCoverage,
     int? nextRecheckDays,
     List<String>? treatmentAdviceSteps,
   }) {
@@ -417,6 +435,11 @@ class FullAssessmentResult {
       imageRiskScore: imageRiskScore ?? this.imageRiskScore,
       usesWeightedQuestionnaire:
           usesWeightedQuestionnaire ?? this.usesWeightedQuestionnaire,
+      consultationIntro: consultationIntro ?? this.consultationIntro,
+      consultationBranch: consultationBranch ?? this.consultationBranch,
+      previousAssessmentId: previousAssessmentId ?? this.previousAssessmentId,
+      baselinePosteriorCoverage:
+          baselinePosteriorCoverage ?? this.baselinePosteriorCoverage,
       nextRecheckDays: nextRecheckDays ?? this.nextRecheckDays,
       treatmentAdviceSteps: treatmentAdviceSteps ?? this.treatmentAdviceSteps,
     );

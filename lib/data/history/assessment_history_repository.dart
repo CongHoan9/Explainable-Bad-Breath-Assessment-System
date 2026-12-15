@@ -13,6 +13,7 @@ import '../database/breath_care_database.dart';
 import '../database/breath_care_schema.dart';
 import '../database/care_tracking_models.dart';
 import '../database/local_payload_cipher.dart';
+import '../weighted_questionnaire.dart';
 import 'assessment_history_models.dart';
 
 /// Giao diện Kho lưu trữ Lịch sử Đánh giá
@@ -73,6 +74,24 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       instance.calculateProgressTrend();
 
   /// Load lightweight records for filtering and trends without reading saved photos.
+  Future<AssessmentHistorySummary?> latestFor(AssessmentPerson person) async {
+    for (final row in await loadSummaries()) {
+      final saved = row.person;
+      if (saved == null || saved.isSelf != person.isSelf) continue;
+      if (saved.key == person.key && row.posteriorCoverage != null) return row;
+      // Older compact records did not include the relationship or family ID.
+      if (saved.key != person.key &&
+          (saved.familyMemberId != null ||
+              saved.relationship.isNotEmpty ||
+              saved.name != person.name)) {
+        continue;
+      }
+      final entry = await loadEntry(row.id);
+      if (entry?.item.person?.key == person.key) return entry!.item;
+    }
+    return null;
+  }
+
   Future<List<AssessmentHistorySummary>> loadSummaries() async {
     if (!_dbHelper.isOpen) return getAllHistory();
     final db = await _dbHelper.database;
@@ -106,10 +125,16 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       );
       AssessmentPerson? person;
       var hasPhoto = false;
+      var isFollowUp = false;
+      double? baselineCoverage;
+      double? posteriorCoverage;
       if (compact != null) {
         final summary = jsonDecode(compact) as Map<String, dynamic>;
         person = AssessmentPerson.fromJson(summary['person']);
         hasPhoto = summary['hasPhoto'] == true;
+        isFollowUp = summary['isFollowUp'] == true;
+        baselineCoverage = (summary['baselineCoverage'] as num?)?.toDouble();
+        posteriorCoverage = (summary['posteriorCoverage'] as num?)?.toDouble();
       } else {
         // Older rows acquire a lightweight index once, without moving full media.
         Map<String, dynamic>? legacy;
@@ -133,6 +158,9 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
         AssessmentHistorySummary(
           person: person,
           hasAnalysisPhoto: hasPhoto,
+          isFollowUp: isFollowUp,
+          baselinePosteriorCoverage: baselineCoverage,
+          posteriorCoverage: posteriorCoverage,
           id: id,
           timestamp: row['created_at'] as int,
           severityLevel: row['severity_level'] as int,
@@ -152,21 +180,29 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
     return summaries;
   }
 
-  String _encodeSummary(AssessmentPerson? person, bool hasPhoto) =>
-      _dbHelper.cipher.encryptCompact(
-        jsonEncode({
-          'person': person == null
-              ? null
-              : {
-                  'name': person.name,
-                  'ageGroup': person.ageGroup,
-                  'gender': person.gender,
-                  'isSelf': person.isSelf,
-                  'confirmedAt': person.confirmedAt,
-                },
-          'hasPhoto': hasPhoto,
-        }),
-      );
+  String _encodeSummary(
+    AssessmentPerson? person,
+    bool hasPhoto, [
+    FullAssessmentResult? result,
+  ]) => _dbHelper.cipher.encryptCompact(
+    jsonEncode({
+      'person': person == null
+          ? null
+          : {
+              'name': person.name,
+              'ageGroup': person.ageGroup,
+              'gender': person.gender,
+              'isSelf': person.isSelf,
+              'familyMemberId': person.familyMemberId,
+              'relationship': person.relationship,
+              'confirmedAt': person.confirmedAt,
+            },
+      'hasPhoto': hasPhoto,
+      'isFollowUp': result?.isFollowUp ?? false,
+      'baselineCoverage': result?.baselinePosteriorCoverage,
+      'posteriorCoverage': result?.tongueSegmentation?.posteriorCoveragePercent,
+    }),
+  );
 
   Future<({AssessmentHistoryItem item, AssessmentMedia? media})?> loadEntry(
     String id,
@@ -323,7 +359,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
         'encrypted_payload': encryptedPayload.ciphertextBase64,
         'payload_iv': encryptedPayload.ivBase64,
         'payload_mac': encryptedPayload.macBase64,
-        'history_summary': _encodeSummary(person, media != null),
+        'history_summary': _encodeSummary(person, media != null, result),
         'photo_thumbnail': thumbnail == null
             ? null
             : _dbHelper.cipher.encryptCompact(base64Encode(thumbnail)),
@@ -394,6 +430,10 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
         final questionById = <String, Question>{
           for (final q in questions) q.id: q,
         };
+        final points =
+            result.consultationBranch.isNotEmpty && !result.isFollowUp
+            ? WeightedQuestionnaire.points(answers)
+            : const <String, double>{};
         for (final entry in answers.entries) {
           final qId = entry.key;
           final selectedIds = entry.value.toList()..sort();
@@ -421,7 +461,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
             clinicalTags: tags,
             detailText: detailRaw,
             questionWeight: q?.trongso ?? 1.0,
-            computedScore: score,
+            computedScore: points[qId] ?? score,
           );
           await txn.insert(
             BreathCareSchema.tableAssessmentAnswers,
@@ -733,6 +773,16 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       );
     }
 
+    if (history.length == 1 && history.first.isFollowUp) {
+      final visit = history.first;
+      return AssessmentProgressTrend(
+        totalAssessments: 1,
+        baselineCoveragePercentage: visit.averageCoveragePercentage,
+        currentCoveragePercentage: visit.averageCoveragePercentage,
+        summaryMessage: visit.severityTitle,
+        clinicalGuidance: 'Xem lại tư vấn của lần theo dõi gần nhất.',
+      );
+    }
     if (history.length == 1) {
       final single = history.first;
       final nextDays = single is AssessmentHistoryItem
@@ -763,6 +813,20 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
 
     final coverageDelta =
         oldest.averageCoveragePercentage - newest.averageCoveragePercentage;
+    if (oldest.isFollowUp || newest.isFollowUp) {
+      return AssessmentProgressTrend(
+        totalAssessments: history.length,
+        baselineCoveragePercentage: oldest.averageCoveragePercentage,
+        currentCoveragePercentage: newest.averageCoveragePercentage,
+        baselineWtciScore: oldest.wtciTotalScore,
+        currentWtciScore: newest.wtciTotalScore,
+        isImproving: coverageDelta > 5,
+        summaryMessage:
+            'Độ phủ rêu trung bình từ ${oldest.averageCoveragePercentage.toStringAsFixed(1)}% đến ${newest.averageCoveragePercentage.toStringAsFixed(1)}%.',
+        clinicalGuidance:
+            'Xem lại ảnh và phản hồi từng lần để theo dõi tiến triển.',
+      );
+    }
     final severityDelta = oldest.severityLevel - newest.severityLevel;
     final wtciDelta = oldest.wtciTotalScore - newest.wtciTotalScore;
     final isImproving =
@@ -925,6 +989,10 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       averageCoveragePercentage: avgCoverage,
       primaryCause: primaryCause,
       fullResult: fullResult,
+      isFollowUp: fullResult.isFollowUp,
+      baselinePosteriorCoverage: fullResult.baselinePosteriorCoverage,
+      posteriorCoverage:
+          fullResult.tongueSegmentation?.posteriorCoveragePercent,
       wtciTotalScore: wtciTotal,
       backWtciScore: backWtci,
       recommendedSpecialty: specialty,
@@ -954,7 +1022,9 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       avgCoverage = sum / result.tongueRegions.length;
     }
 
-    var topCause = 'Rêu lưỡi cuống lưỡi';
+    var topCause = result.consultationBranch.isEmpty
+        ? 'Rêu lưỡi cuống lưỡi'
+        : result.consultationBranch;
     var maxPct = -1;
     for (final c in result.causeAnalysis) {
       if (c.contributionPercent > maxPct) {
@@ -976,6 +1046,9 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       averageCoveragePercentage: avgCoverage,
       primaryCause: topCause,
       fullResult: result,
+      isFollowUp: result.isFollowUp,
+      baselinePosteriorCoverage: result.baselinePosteriorCoverage,
+      posteriorCoverage: result.tongueSegmentation?.posteriorCoveragePercent,
       wtciTotalScore: wtciTotal,
       backWtciScore: backWtci,
       recommendedSpecialty: result.recommendedSpecialty,
@@ -1107,6 +1180,10 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       'extraOralRiskScore': result.extraOralRiskScore,
       'imageRiskScore': result.imageRiskScore,
       'usesWeightedQuestionnaire': result.usesWeightedQuestionnaire,
+      'consultationIntro': result.consultationIntro,
+      'consultationBranch': result.consultationBranch,
+      'previousAssessmentId': result.previousAssessmentId,
+      'baselinePosteriorCoverage': result.baselinePosteriorCoverage,
       'nextRecheckDays': result.nextRecheckDays,
       'treatmentAdviceSteps': result.treatmentAdviceSteps,
       'qualityCheck': <String, Object?>{
@@ -1279,6 +1356,11 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
             (decoded['extraOralRiskScore'] as num?)?.toDouble() ?? 0.0,
         imageRiskScore: (decoded['imageRiskScore'] as num?)?.toDouble(),
         usesWeightedQuestionnaire: decoded['usesWeightedQuestionnaire'] == true,
+        consultationIntro: decoded['consultationIntro'] as String? ?? '',
+        consultationBranch: decoded['consultationBranch'] as String? ?? '',
+        previousAssessmentId: decoded['previousAssessmentId'] as String?,
+        baselinePosteriorCoverage:
+            (decoded['baselinePosteriorCoverage'] as num?)?.toDouble(),
         nextRecheckDays: (decoded['nextRecheckDays'] as num?)?.toInt() ?? 7,
         treatmentAdviceSteps: adviceSteps,
       );

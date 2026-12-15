@@ -76,8 +76,10 @@ class _SharedAssessment {
       if (result.usesWeightedQuestionnaire) ...[
         if (total != null) '$total / 100 điểm sàng lọc',
         'Ảnh lưỡi · ${imageScore == null ? 'Chưa có điểm' : '${_score(imageScore)} / 35'}',
-        'Khoang miệng · ${_score(result.oralRiskScore)} / 45',
-        'Ngoài miệng và thói quen · ${_score(result.extraOralRiskScore)} / 20',
+        if (!result.isFollowUp)
+          'Khoang miệng · ${_score(result.oralRiskScore)} / 45',
+        if (!result.isFollowUp)
+          'Ngoài miệng và thói quen · ${_score(result.extraOralRiskScore)} / 20',
       ],
       if (result.tongueSegmentation?.posteriorCoveragePercent
           case final coverage? when coverage.isFinite)
@@ -91,17 +93,22 @@ class _SharedAssessment {
       result.personalizedRecommendation.trim(),
     );
     final incomplete =
-        result.usesWeightedQuestionnaire && result.imageRiskScore == null;
+        !result.isFollowUp &&
+        result.usesWeightedQuestionnaire &&
+        result.imageRiskScore == null;
     return [
       'Nhận xét tự động',
+      if (result.consultationIntro.isNotEmpty) result.consultationIntro,
       if (result.hasRedFlag)
-        'Kết quả ghi nhận dấu hiệu cần được bác sĩ kiểm tra.'
-      else if (incomplete)
+        'Kết quả ghi nhận dấu hiệu cần được bác sĩ kiểm tra.',
+      if (incomplete)
         'Phần ảnh lưỡi chưa đủ dữ liệu để xếp mức. Có thể dùng các điểm bảng hỏi khi trao đổi với bác sĩ.'
       else if (result.usesWeightedQuestionnaire && explanation.isNotEmpty)
         explanation
       else
         'Bạn có thể dùng bản tóm tắt này để trao đổi về kết quả đánh giá.',
+      if (result.consultationBranch.isNotEmpty)
+        for (final step in result.treatmentAdviceSteps) '• $step',
       if (recommendation.isNotEmpty && recommendation != explanation)
         recommendation,
       'Kết quả sàng lọc mang tính tham khảo.',

@@ -10,15 +10,34 @@ import 'package:mobileapp/ui/breath_care_result_screen.dart';
 void main() {
   final questions = WeightedQuestionnaire.questions;
 
-  FullAssessmentResult assess(double? coverage, Set<int> yes) =>
-      WeightedAssessment.evaluate(
-        tongue: TongueSegmentationModelOutput(
-          posteriorCoveragePercent: coverage,
-        ),
-        answers: {
-          for (final number in yes) 'BC_Q$number': {'yes'},
-        },
-      );
+  const maxAnswers = <int, Set<String>>{
+    1: {'reflux', 'gastritis', 'indigestion'},
+    2: {'sinus', 'nose', 'tonsil', 'lung'},
+    3: {'diabetes', 'renal', 'liver'},
+    4: {'dryMed', 'otherMed'},
+    5: {'food', 'smoke', 'fast', 'stress'},
+    6: {'never'},
+    7: {'none'},
+    9: {'gum'},
+    10: {'late'},
+    11: {'none'},
+    12: {'years'},
+    13: {'indirect'},
+    14: {'morning'},
+    15: {'gum', 'calculus', 'dry', 'cavity', 'wisdom', 'device', 'lesion'},
+    16: {'heavy'},
+    17: {'genetic'},
+  };
+  FullAssessmentResult assess(
+    double? coverage,
+    Set<int> selected,
+  ) => WeightedAssessment.evaluate(
+    tongue: TongueSegmentationModelOutput(posteriorCoveragePercent: coverage),
+    answers: {
+      for (final number in selected)
+        if (maxAnswers.containsKey(number)) 'BC_Q$number': maxAnswers[number]!,
+    },
+  );
 
   test('17 questions contribute exactly 45 oral and 20 extra-oral points', () {
     expect(questions, hasLength(17));

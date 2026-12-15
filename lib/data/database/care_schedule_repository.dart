@@ -749,6 +749,7 @@ class CareScheduleRepository {
 
     // 9. Nhắc đặt lịch khám chuyên khoa khi có cảnh báo đỏ hoặc mức độ trung bình/nặng/ngoài khoang miệng
     if (result.hasRedFlag ||
+        result.recommendedSpecialty == RecommendedSpecialty.dentalRhm.code ||
         result.severityLevel >= 2 ||
         hasGumRisk ||
         hasSinus ||
@@ -762,10 +763,10 @@ class CareScheduleRepository {
           sourceAssessmentId: result.id,
           type: CareReminderType.clinicVisit,
           title: result.hasRedFlag
-              ? 'Cảnh báo y tế: Khám Nội khoa / Bệnh viện sớm'
+              ? 'Cần khám sớm · ${spec.displayName}'
               : 'Đặt lịch khám ${spec.displayName}',
           description: result.hasRedFlag
-              ? 'Ghi nhận dấu hiệu chuyển hóa/nội tiết cần thăm khám sớm. Mang theo mã hồ sơ đánh giá để bác sĩ tham khảo.'
+              ? 'Hãy sắp xếp khám trực tiếp sớm. Mang theo kết quả đánh giá để bác sĩ tham khảo.'
               : 'Khuyến nghị thăm khám trực tiếp tại ${spec.displayName} để kiểm tra chuyên sâu nguyên nhân.',
           hour: 9,
           minute: 0,

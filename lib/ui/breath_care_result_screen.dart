@@ -300,7 +300,9 @@ class _OverviewAndSeverityTab extends StatelessWidget {
           child: Column(
             children: [
               Text(
-                result.usesWeightedQuestionnaire
+                result.isFollowUp
+                    ? 'TIẾN TRIỂN TỰ ĐÁNH GIÁ'
+                    : result.usesWeightedQuestionnaire
                     ? 'MỨC NGUY CƠ ƯỚC TÍNH'
                     : 'MỨC ĐỘ HÔI MIỆNG ƯỚC TÍNH',
                 style: const TextStyle(
@@ -378,7 +380,11 @@ class _OverviewAndSeverityTab extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                assessmentOverview(result),
+                [
+                  if (result.consultationIntro.isNotEmpty)
+                    result.consultationIntro,
+                  assessmentOverview(result),
+                ].join('\n\n'),
                 style: const TextStyle(
                   fontSize: 13,
                   color: BreathCareColors.textPrimary,
@@ -485,6 +491,19 @@ class _OverviewAndSeverityTab extends StatelessWidget {
                 ],
               ),
               const SizedBox(height: 10),
+              if (result.consultationBranch.isNotEmpty) ...[
+                for (final step in result.treatmentAdviceSteps)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 8),
+                    child: Text('• $step'),
+                  ),
+                const Divider(),
+                Text(
+                  'Đánh giá lại sau ${result.nextRecheckDays} ngày',
+                  style: const TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+              ],
               Text(
                 assessmentDisplayText(result.personalizedRecommendation),
                 style: const TextStyle(
@@ -1538,6 +1557,10 @@ class _WeightedConsultation extends StatelessWidget {
                 style: title,
               ),
               if (occupation.isNotEmpty) Text(occupation),
+              if (result.consultationIntro.isNotEmpty) ...[
+                const SizedBox(height: 8),
+                Text(result.consultationIntro),
+              ],
               const SizedBox(height: 12),
               if (total != null)
                 Text(
@@ -1548,8 +1571,10 @@ class _WeightedConsultation extends StatelessWidget {
               const SizedBox(height: 12),
               for (final (label, score, maximum) in [
                 ('Ảnh lưỡi', result.imageRiskScore, 35),
-                ('Khoang miệng', result.oralRiskScore, 45),
-                ('Ngoài miệng và thói quen', result.extraOralRiskScore, 20),
+                if (!result.isFollowUp)
+                  ('Khoang miệng', result.oralRiskScore, 45),
+                if (!result.isFollowUp)
+                  ('Ngoài miệng và thói quen', result.extraOralRiskScore, 20),
               ]) ...[
                 Row(
                   children: [
@@ -1569,7 +1594,11 @@ class _WeightedConsultation extends StatelessWidget {
                 ],
                 const SizedBox(height: 10),
               ],
-              const Text('Điểm sàng lọc mang tính tham khảo.'),
+              Text(
+                result.isFollowUp
+                    ? 'Lần quay lại theo dõi tiến triển. Bảng rút gọn không tính lại tổng điểm nguy cơ.'
+                    : 'Điểm sàng lọc mang tính tham khảo.',
+              ),
             ],
           ),
         ),
@@ -1578,7 +1607,12 @@ class _WeightedConsultation extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Yếu tố cần chú ý', style: title),
+              Text(
+                result.isFollowUp
+                    ? 'Thay đổi từ lần trước'
+                    : 'Yếu tố cần chú ý',
+                style: title,
+              ),
               const SizedBox(height: 8),
               Text(result.aiExplanation),
               const SizedBox(height: 12),

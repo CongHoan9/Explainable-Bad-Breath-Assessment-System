@@ -25,6 +25,9 @@ class AssessmentHistorySummary {
   final bool hasRedFlag;
   final bool isPseudoHalitosis;
   final int? nextRecheckAt;
+  final bool isFollowUp;
+  final double? baselinePosteriorCoverage;
+  final double? posteriorCoverage;
 
   const AssessmentHistorySummary({
     this.person,
@@ -41,6 +44,9 @@ class AssessmentHistorySummary {
     this.hasRedFlag = false,
     this.isPseudoHalitosis = false,
     this.nextRecheckAt,
+    this.isFollowUp = false,
+    this.baselinePosteriorCoverage,
+    this.posteriorCoverage,
   });
 
   String get formattedDate {
@@ -79,6 +85,9 @@ class AssessmentHistoryItem extends AssessmentHistorySummary {
     super.hasRedFlag,
     super.isPseudoHalitosis,
     super.nextRecheckAt,
+    super.isFollowUp,
+    super.baselinePosteriorCoverage,
+    super.posteriorCoverage,
   });
 }
 
@@ -132,7 +141,10 @@ class AssessmentHistoryFilter {
   final String type;
 
   bool matches(AssessmentHistorySummary item) {
-    if (severity != null && item.severityLevel != severity) return false;
+    if (severity != null &&
+        (item.isFollowUp || item.severityLevel != severity)) {
+      return false;
+    }
     final person = item.person;
     if (type == 'self' && person?.isSelf != true) return false;
     if (type == 'other' && person?.isSelf != false) return false;

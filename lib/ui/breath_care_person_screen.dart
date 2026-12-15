@@ -87,6 +87,11 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
         .firstOrNull;
     setState(() {
       _selectedRelative = member;
+      _age.clear();
+      _occupation.clear();
+      _phone.clear();
+      _address.clear();
+      _gender = null;
       _name.text = member?.name ?? '';
       _relationship.text = member?.relationship ?? '';
       _confirmed = false;
@@ -97,7 +102,7 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
   Future<void> _save() async {
     if (_saving || !_form.currentState!.validate()) return;
     if (!_confirmed) return;
-    final age = _isSelf ? int.tryParse(_age.text.trim()) : null;
+    final age = int.tryParse(_age.text.trim());
     setState(() {
       _saving = true;
       _error = null;
@@ -308,7 +313,8 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                                   ? 'Nhập mối quan hệ với người được đánh giá.'
                                   : null,
                             ),
-                          ] else ...[
+                          ],
+                          ...[
                             const SizedBox(height: 12),
                             TextFormField(
                               key: const ValueKey('person-age'),
@@ -320,6 +326,9 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                               ),
                               onChanged: _invalidateConfirmation,
                               validator: (value) {
+                                if (!_isSelf && (value ?? '').trim().isEmpty) {
+                                  return null;
+                                }
                                 final age = int.tryParse(value?.trim() ?? '');
                                 return age == null || age < 1 || age > 120
                                     ? 'Nhập tuổi từ 1 đến 120.'
@@ -328,7 +337,9 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                             ),
                             const SizedBox(height: 16),
                             DropdownButtonFormField<String>(
-                              key: ValueKey('gender-$_isSelf'),
+                              key: ValueKey(
+                                'gender-$_isSelf-${_selectedRelative?.id}',
+                              ),
                               initialValue: _gender,
                               decoration: const InputDecoration(
                                 labelText: 'Giới tính',
@@ -349,7 +360,7 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                                       _gender = value;
                                       _confirmed = false;
                                     }),
-                              validator: (value) => value == null
+                              validator: (value) => _isSelf && value == null
                                   ? 'Vui lòng chọn giới tính.'
                                   : null,
                             ),

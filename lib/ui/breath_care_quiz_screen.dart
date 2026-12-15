@@ -1,9 +1,48 @@
 import 'package:material_ui/material_ui.dart';
 
-import '../data/questionnaire_repository.dart';
+import '../data/weighted_questionnaire.dart';
+import '../data/history/assessment_history_models.dart';
 import '../model/questionnaire_models.dart';
 import 'components/screen_entrance.dart';
 import 'theme/breath_care_theme.dart';
+
+/// Sau 14 ngày ưu tiên theo dõi. Người dùng vẫn có thể khai lại toàn bộ.
+Future<bool?> chooseQuestionnaire(
+  BuildContext context,
+  AssessmentHistorySummary previous,
+) {
+  final days = DateTime.now()
+      .difference(DateTime.fromMillisecondsSinceEpoch(previous.timestamp))
+      .inDays;
+  final due = days >= 14;
+  return showDialog<bool>(
+    context: context,
+    builder: (context) => AlertDialog(
+      title: Text('Đánh giá cho ${previous.person!.name}'),
+      content: SingleChildScrollView(
+        child: Text(
+          [
+            'Lần gần nhất lúc ${previous.formattedDate}.',
+            due
+                ? 'Đã đến mốc theo dõi. Bảng hỏi quay lại giúp so sánh ảnh và ghi nhận những thay đổi.'
+                : 'Mốc theo dõi là sau 14 ngày. Bạn có thể cập nhật sớm hoặc làm lại bảng hỏi đầy đủ.',
+            'Chọn bảng đầy đủ nếu muốn tính lại điểm nguy cơ trên thang 100.',
+          ].join('\n\n'),
+        ),
+      ),
+      actions: [
+        TextButton(
+          onPressed: () => Navigator.pop(context, !due),
+          child: Text(due ? 'Làm lại bảng đầy đủ' : 'Theo dõi sớm'),
+        ),
+        FilledButton(
+          onPressed: () => Navigator.pop(context, due),
+          child: Text(due ? 'Bảng hỏi quay lại' : 'Bảng hỏi đầy đủ'),
+        ),
+      ],
+    ),
+  );
+}
 
 /// Logic chọn / bỏ chọn đáp án tuân thủ luật độc quyền và số câu tối đa
 Set<String> toggleSelection({
@@ -80,7 +119,45 @@ class BreathCareQuizScreen extends StatefulWidget {
 }
 
 class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
-  late final List<Question> _questions;
+  late final List<Question> _form;
+  late List<Question> _questions;
+  final _detailInputs = <String, Map<String, String>>{};
+
+  void _select(Question question, AnswerOption option) {
+    final selected = toggleSelection(
+      question: question,
+      currentSelections: _answersState[question.id] ?? {},
+      toggledOption: option,
+    );
+    _answersState[question.id] = selected;
+    _detailInputs[question.id]?.removeWhere(
+      (key, value) => !selected.contains(key),
+    );
+    _updateDetail(question);
+    _questions = WeightedQuestionnaire.visible(_form, _answersState);
+    for (final hidden in _form.where((q) => !_questions.contains(q))) {
+      _answersState.remove(hidden.id);
+      _detailInputs.remove(hidden.id);
+      _detailsState.remove(hidden.id);
+    }
+  }
+
+  void _updateDetail(Question q) {
+    final inputs = _detailInputs[q.id] ?? {};
+    final selected = _answersState[q.id] ?? {};
+    final needed = q.luachon.where(
+      (o) => o.requiresDetail && selected.contains(o.id),
+    );
+    if (needed.isEmpty ||
+        needed.any((o) => (inputs[o.id] ?? '').trim().isEmpty)) {
+      _detailsState.remove(q.id);
+    } else {
+      _detailsState[q.id] = needed
+          .map((o) => '${o.noidung} — ${inputs[o.id]!.trim()}')
+          .join('\n');
+    }
+  }
+
   int _currentIndex = 0;
   bool _isReviewMode = false;
   final Map<String, Set<String>> _answersState = <String, Set<String>>{};
@@ -89,12 +166,13 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
   @override
   void initState() {
     super.initState();
-    _questions = widget.questions ?? QuestionnaireRepository.defaultQuestions;
+    _form = widget.questions ?? WeightedQuestionnaire.questions;
+    _questions = _form;
   }
 
   bool _isQuestionAnswered(Question q) {
     final selections = _answersState[q.id] ?? const <String>{};
-    return q.validateSelection(selections);
+    return q.isComplete(selections, _detailsState[q.id]);
   }
 
   int get _answeredCount {
@@ -142,7 +220,8 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
     final currentQuestion = _questions[safeIndex];
     final currentSelections =
         _answersState[currentQuestion.id] ?? const <String>{};
-    final currentDetail = _detailsState[currentQuestion.id] ?? '';
+    final currentDetail =
+        _detailInputs[currentQuestion.id] ?? const <String, String>{};
     final answeredFlags = _questions
         .map(_isQuestionAnswered)
         .toList(growable: false);
@@ -156,6 +235,11 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
       child: Column(
         children: [
           _QuizTopBar(
+            formTitle: _form.first.id.startsWith('BC_R')
+                ? 'BẢNG HỎI QUAY LẠI'
+                : _form.first.id.startsWith('BC_Q')
+                ? 'BẢNG HỎI LẦN ĐẦU'
+                : 'BẢNG CÂU HỎI',
             questionIndex: safeIndex,
             totalQuestions: _questions.length,
             isReviewMode: _isReviewMode,
@@ -228,19 +312,17 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
                               _QuestionCard(
                                 question: currentQuestion,
                                 selectedOptionIds: currentSelections,
-                                detailText: currentDetail,
-                                onOptionSelected: (option) {
+                                details: currentDetail,
+                                onOptionSelected: (option) => setState(
+                                  () => _select(currentQuestion, option),
+                                ),
+                                onDetailChanged: (id, text) {
                                   setState(() {
-                                    _answersState[currentQuestion.id] =
-                                        toggleSelection(
-                                          question: currentQuestion,
-                                          currentSelections: currentSelections,
-                                          toggledOption: option,
-                                        );
+                                    (_detailInputs[currentQuestion.id] ??=
+                                            {})[id] =
+                                        text;
+                                    _updateDetail(currentQuestion);
                                   });
-                                },
-                                onDetailChanged: (text) {
-                                  _detailsState[currentQuestion.id] = text;
                                 },
                               ),
                               if (currentSelections.length >
@@ -341,6 +423,7 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
 }
 
 class _QuizTopBar extends StatelessWidget {
+  final String formTitle;
   final int questionIndex;
   final int totalQuestions;
   final bool isReviewMode;
@@ -352,6 +435,7 @@ class _QuizTopBar extends StatelessWidget {
   final VoidCallback onOpenSummary;
 
   const _QuizTopBar({
+    required this.formTitle,
     required this.questionIndex,
     required this.totalQuestions,
     required this.isReviewMode,
@@ -416,10 +500,12 @@ class _QuizTopBar extends StatelessWidget {
                           Expanded(
                             child: Column(
                               children: [
-                                const Text(
-                                  'BẢNG CÂU HỎI',
+                                Text(
+                                  formTitle,
+                                  maxLines: 2,
+                                  textAlign: TextAlign.center,
                                   overflow: TextOverflow.ellipsis,
-                                  style: TextStyle(
+                                  style: const TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.bold,
                                     color: BreathCareColors.primary,
@@ -905,7 +991,7 @@ class _SummaryQuestionRow extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final isAnswered = question.validateSelection(selectedIds);
+    final isAnswered = question.isComplete(selectedIds, detailText);
     final selectedLabels = <String>[];
     for (final opt in question.luachon) {
       if (selectedIds.contains(opt.id)) {
@@ -1118,14 +1204,14 @@ class _ProcessSectionHeader extends StatelessWidget {
 class _QuestionCard extends StatelessWidget {
   final Question question;
   final Set<String> selectedOptionIds;
-  final String detailText;
+  final Map<String, String> details;
   final ValueChanged<AnswerOption> onOptionSelected;
-  final ValueChanged<String> onDetailChanged;
+  final void Function(String, String) onDetailChanged;
 
   const _QuestionCard({
     required this.question,
     required this.selectedOptionIds,
-    required this.detailText,
+    required this.details,
     required this.onOptionSelected,
     required this.onDetailChanged,
   });
@@ -1178,8 +1264,10 @@ class _QuestionCard extends StatelessWidget {
                   key: ValueKey<String>(
                     '${question.id}_${question.luachon[i].id}',
                   ),
-                  initialValue: detailText,
-                  onChanged: onDetailChanged,
+                  initialValue: details[question.luachon[i].id] ?? '',
+                  maxLength: 250,
+                  onChanged: (value) =>
+                      onDetailChanged(question.luachon[i].id, value),
                   decoration: InputDecoration(
                     hintText: question.luachon[i].detailPlaceholder,
                     hintStyle: const TextStyle(fontSize: 13),
