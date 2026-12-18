@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/care_notification_service.dart';
 import 'theme/breath_care_theme.dart';
 
@@ -66,7 +67,7 @@ class BreathCareSettingsScreen extends StatelessWidget {
                 ),
                 leading: Icon(icon, color: BreathCareColors.primary),
                 title: Text(
-                  label,
+                  context.tr(label),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 trailing: const Icon(Icons.chevron_right),
@@ -106,7 +107,9 @@ class _BreathCareNotificationSettingsScreenState
     setState(() => _saving = false);
     if (!saved) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Không lưu được cài đặt thông báo.')),
+        SnackBar(
+          content: Text(context.tr('Không lưu được cài đặt thông báo.')),
+        ),
       );
     }
   }
@@ -124,7 +127,7 @@ class _BreathCareNotificationSettingsScreenState
           child: Column(
             children: [
               SwitchListTile(
-                title: const Text('Hiển thị thông báo'),
+                title: Text(context.tr('Hiển thị thông báo')),
                 value: preferences.showNotifications,
                 onChanged: _saving
                     ? null
@@ -132,15 +135,17 @@ class _BreathCareNotificationSettingsScreenState
                           _save(preferences.copyWith(showNotifications: value)),
               ),
               SwitchListTile(
-                title: const Text('Rung khi có thông báo'),
+                title: Text(context.tr('Rung khi có thông báo')),
                 value: preferences.vibrate,
                 onChanged: canEditOptions
                     ? (value) => _save(preferences.copyWith(vibrate: value))
                     : null,
               ),
               ListTile(
-                title: const Text('Quyền thông báo Android'),
-                subtitle: Text(state.enabled ? 'Đã cho phép' : 'Đang tắt'),
+                title: Text(context.tr('Quyền thông báo Android')),
+                subtitle: Text(
+                  context.tr(state.enabled ? 'Đã cho phép' : 'Đang tắt'),
+                ),
                 trailing: const Icon(Icons.chevron_right),
                 onTap: CareNotificationService.requestPermission,
               ),
@@ -148,7 +153,10 @@ class _BreathCareNotificationSettingsScreenState
           ),
         ),
         const SizedBox(height: 20),
-        Text('Nhóm thông báo', style: Theme.of(context).textTheme.titleMedium),
+        Text(
+          context.tr('Nhóm thông báo'),
+          style: Theme.of(context).textTheme.titleMedium,
+        ),
         const SizedBox(height: 8),
         Card(
           margin: EdgeInsets.zero,
@@ -156,7 +164,7 @@ class _BreathCareNotificationSettingsScreenState
             children: [
               for (final category in CareNotificationCategory.values)
                 SwitchListTile(
-                  title: Text(category.label),
+                  title: Text(context.tr(category.label)),
                   value: preferences.categories.contains(category),
                   onChanged: canEditOptions
                       ? (value) {
@@ -187,21 +195,25 @@ class BreathCareTextSizeSettings extends StatelessWidget {
 
   final double size;
   final ValueChanged<double> onChanged;
-
+  String _label(BuildContext context, double value) =>
+      Localizations.localeOf(context).languageCode == 'en'
+      ? '${value.toStringAsFixed(1)}×'
+      : BreathCareTextSize.label(value);
   @override
   Widget build(BuildContext context) => Column(
     crossAxisAlignment: CrossAxisAlignment.stretch,
     children: [
+      const LanguageSetting(),
       Row(
         children: [
           Expanded(
             child: Text(
-              'Cỡ chữ',
+              context.tr('Cỡ chữ'),
               style: Theme.of(context).textTheme.titleMedium,
             ),
           ),
           Text(
-            BreathCareTextSize.label(size),
+            _label(context, size),
             key: const ValueKey('text-size-value'),
             style: const TextStyle(
               color: BreathCareColors.primary,
@@ -211,21 +223,21 @@ class BreathCareTextSizeSettings extends StatelessWidget {
         ],
       ),
       Semantics(
-        label: 'Cỡ chữ',
+        label: context.tr('Cỡ chữ'),
         child: Slider(
           key: const ValueKey('text-size-slider'),
           value: size,
           min: BreathCareTextSize.minimum,
           max: BreathCareTextSize.maximum,
           divisions: 10,
-          label: BreathCareTextSize.label(size),
-          semanticFormatterCallback: BreathCareTextSize.label,
+          label: _label(context, size),
+          semanticFormatterCallback: (value) => _label(context, value),
           onChanged: onChanged,
         ),
       ),
-      const Row(
+      Row(
         mainAxisAlignment: MainAxisAlignment.spaceBetween,
-        children: [Text('1×'), Text('2×')],
+        children: [Text(context.tr('1×')), Text(context.tr('2×'))],
       ),
       const SizedBox(height: 16),
       Container(
@@ -234,7 +246,7 @@ class BreathCareTextSizeSettings extends StatelessWidget {
           color: BreathCareColors.primaryTint,
           borderRadius: BorderRadius.circular(12),
         ),
-        child: const Text('Đây là cỡ chữ bạn đang chọn.'),
+        child: Text(context.tr('Đây là cỡ chữ bạn đang chọn.')),
       ),
       Align(
         alignment: Alignment.centerLeft,
@@ -242,7 +254,7 @@ class BreathCareTextSizeSettings extends StatelessWidget {
           onPressed: size == BreathCareTextSize.defaultValue
               ? null
               : () => onChanged(BreathCareTextSize.defaultValue),
-          child: const Text('Về mặc định (1,2×)'),
+          child: Text(context.tr('Về mặc định (1,2×)')),
         ),
       ),
     ],
@@ -269,17 +281,21 @@ class BreathCareAboutScreen extends StatelessWidget {
                   'BreathCare AI',
                   style: Theme.of(context).textTheme.titleLarge,
                 ),
-                if (version.isNotEmpty) Text('Phiên bản $version'),
+                if (version.isNotEmpty) Text(context.tr('Phiên bản $version')),
                 const SizedBox(height: 12),
-                const Text(
-                  'BreathCare hỗ trợ đánh giá tình trạng hơi thở và theo dõi việc chăm sóc răng miệng.',
+                Text(
+                  context.tr(
+                    'BreathCare hỗ trợ đánh giá tình trạng hơi thở và theo dõi việc chăm sóc răng miệng.',
+                  ),
                 ),
                 const SizedBox(height: 12),
-                const Text(
-                  'Đơn vị nghiên cứu: Viện Công nghệ Thông tin, Đại học Quốc gia Hà Nội.',
+                Text(
+                  context.tr(
+                    'Đơn vị nghiên cứu: Viện Công nghệ Thông tin, Đại học Quốc gia Hà Nội.',
+                  ),
                 ),
                 const SizedBox(height: 8),
-                const Text('Phòng khám chuyên khoa Răng Hàm Mặt'),
+                Text(context.tr('Phòng khám chuyên khoa Răng Hàm Mặt')),
               ],
             ),
           ),

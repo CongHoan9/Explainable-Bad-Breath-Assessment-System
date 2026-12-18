@@ -8,6 +8,7 @@ import 'package:flutter/services.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/picked_photo_cache.dart';
 import '../engine/vision/live_tongue_scan.dart';
 import '../engine/vision/onnx_tensor_runner.dart';
@@ -20,6 +21,34 @@ import 'components/tongue_analyzed_canvas_overlay.dart';
 import 'theme/breath_care_theme.dart';
 
 enum CameraStage { guide, capture, analyzing, adjust, confirmation }
+
+/// Màu hướng dẫn độc lập với điều kiện cho phép tự chụp.
+enum CameraGuideSignal {
+  ready(Colors.white),
+  detected(Color(0xFF4ADE80)),
+  unclear(Color(0xFFFFD740)),
+  missing(Color(0xFFFF7373));
+
+  const CameraGuideSignal(this.color);
+  final Color color;
+
+  static CameraGuideSignal fromScan(
+    LiveTongueStatus status, {
+    required bool hasCandidate,
+    required Duration elapsed,
+    required bool initial,
+  }) {
+    if (status == LiveTongueStatus.searching) {
+      if (hasCandidate) return unclear;
+      if (initial && elapsed < const Duration(seconds: 2)) return ready;
+      return missing;
+    }
+    return status == LiveTongueStatus.steady ||
+            status == LiveTongueStatus.capture
+        ? detected
+        : unclear;
+  }
+}
 
 /// Hướng dẫn chụp, nhận diện lưỡi và cho chỉnh hướng trước khi chọn người.
 class BreathCareCameraScreen extends StatefulWidget {
@@ -89,6 +118,8 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
   Size _viewport = Size.zero;
   Rect? _liveBox;
   LiveTongueStatus _liveStatus = LiveTongueStatus.searching;
+  CameraGuideSignal _signal = CameraGuideSignal.ready;
+  Duration? _firstScan;
 
   @override
   void initState() {
@@ -146,6 +177,8 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     _scanGate.reset();
     _liveBox = null;
     _liveStatus = LiveTongueStatus.searching;
+    _signal = CameraGuideSignal.ready;
+    _firstScan = null;
     _nextScan = Duration.zero;
   }
 
@@ -273,7 +306,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
       } catch (error) {
         if (mounted && identical(camera, _cameraController)) {
           ScaffoldMessenger.of(context).showSnackBar(
-            const SnackBar(content: Text('Không thể đổi chế độ flash.')),
+            SnackBar(content: Text(context.tr('Không thể đổi chế độ flash.'))),
           );
         }
       } finally {
@@ -342,6 +375,8 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         if (issue != null) {
           status = issue;
           _scanGate.reset();
+        } else if (status == LiveTongueStatus.steady) {
+          _nextScan = _scanGate.nextStableScan;
         }
         if (now >= _focusAfter &&
             camera.value.focusPointSupported &&
@@ -376,11 +411,19 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         box = surface == null ? null : project(surface);
         status = _scanGate.confirmSurface(box, guide, confidence);
       }
-      if (box != _liveBox ||
+      final signal = CameraGuideSignal.fromScan(
+        status,
+        hasCandidate: detection != null,
+        elapsed: now - (_firstScan ??= now),
+        initial: _signal == CameraGuideSignal.ready,
+      );
+      if (signal != _signal ||
+          box != _liveBox ||
           status != _liveStatus ||
           status == LiveTongueStatus.steady ||
           _photoIssue != null) {
         setState(() {
+          _signal = signal;
           _liveBox = box;
           _liveStatus = status;
           _photoIssue = null;
@@ -412,21 +455,8 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     return 'Lưỡi lệch khung. Dịch lưỡi $direction';
   }
 
-  Color get _statusColor {
-    if (_photoIssue != null) return const Color(0xFFB42318);
-    if (!_autoCapture || _liveUnavailable || _cameraController == null) {
-      return BreathCareColors.primaryDark;
-    }
-    return switch (_liveStatus) {
-      LiveTongueStatus.steady ||
-      LiveTongueStatus.capture => const Color(0xFF087443),
-      LiveTongueStatus.align ||
-      LiveTongueStatus.closer ||
-      LiveTongueStatus.farther ||
-      LiveTongueStatus.moving => const Color(0xFF994600),
-      _ => const Color(0xFFB42318),
-    };
-  }
+  Color get _statusColor =>
+      _photoIssue == null ? _signal.color : CameraGuideSignal.missing.color;
 
   String get _captureMessage {
     if (_isTakingPhoto) return 'Đang chụp ảnh…';
@@ -437,9 +467,14 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     if (!_autoCapture || _cameraController == null) {
       return 'Đặt lưỡi vào giữa khung rồi bấm chụp.';
     }
+    if (_signal == CameraGuideSignal.ready) {
+      return 'Đặt lưỡi vào giữa khung màu trắng.';
+    }
     return switch (_liveStatus) {
       LiveTongueStatus.searching =>
-        'Chưa thấy rõ lưỡi. Đưa toàn bộ lưỡi vào khung.',
+        _signal == CameraGuideSignal.unclear
+            ? 'Chưa thấy rõ lưỡi. Đưa toàn bộ lưỡi vào khung.'
+            : 'Không thấy lưỡi. Đặt lại lưỡi vào giữa khung.',
       LiveTongueStatus.moving => 'Máy đang rung. Giữ yên để tự chụp.',
       LiveTongueStatus.farther => 'Quá gần. Lùi máy để thấy trọn viền lưỡi.',
       LiveTongueStatus.dark => 'Ảnh quá tối. Quay về nơi có ánh sáng đều.',
@@ -450,7 +485,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
       LiveTongueStatus.align => _alignMessage,
       LiveTongueStatus.closer => 'Đưa lưỡi ra thêm hoặc dịch máy lại gần.',
       LiveTongueStatus.steady ||
-      LiveTongueStatus.capture => 'Giữ yên, máy sẽ tự chụp.',
+      LiveTongueStatus.capture => 'Đã thấy rõ lưỡi. Giữ yên để tự chụp.',
     };
   }
 
@@ -503,6 +538,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
       _isTakingPhoto = true;
       _photoIssue = null;
       _resetScan();
+      if (automatic) _signal = CameraGuideSignal.detected;
       if (gallery) _closeCamera();
     });
 
@@ -602,8 +638,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
             _retryAfter = _scanClock.elapsed + const Duration(seconds: 2);
             if (++_failedShots >= 3) {
               _autoCapture = false;
-              _photoIssue =
-                  'Tự chụp đã tạm dừng sau 3 lần. Căn lại lưỡi rồi bấm chụp hoặc bật lại tự chụp.';
+              _photoIssue = 'Tự chụp đã tạm dừng sau 3 lần. Căn lại lưỡi rồi bấm chụp hoặc bật lại tự chụp.';
             }
           }
           if (!gallery && _stage != CameraStage.confirmation) _closeCamera();
@@ -861,8 +896,8 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     await showDialog<void>(
       context: context,
       builder: (ctx) => AlertDialog(
-        title: const Text(
-          'Cách chụp ảnh lưỡi rõ',
+        title: Text(
+          context.tr('Cách chụp ảnh lưỡi rõ'),
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         content: SingleChildScrollView(
@@ -893,8 +928,8 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(
-              'Đã hiểu',
+            child: Text(
+              context.tr('Đã hiểu'),
               style: TextStyle(
                 color: BreathCareColors.primaryDark,
                 fontWeight: FontWeight.bold,
@@ -925,13 +960,13 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         CameraStage.analyzing => _buildDetailsStage(
           title: 'Nhận diện lưỡi',
           onBack: _showCaptureStage,
-          content: const Padding(
+          content: Padding(
             padding: EdgeInsets.symmetric(vertical: 36),
             child: Column(
               children: [
                 CircularProgressIndicator(color: BreathCareColors.primary),
                 SizedBox(height: 16),
-                Text('Đang căn thẳng lưỡi và kiểm tra ảnh…'),
+                Text(context.tr('Đang căn thẳng lưỡi và kiểm tra ảnh…')),
               ],
             ),
           ),
@@ -960,7 +995,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
           ])
             Expanded(
               child: Tooltip(
-                message: hint,
+                message: context.tr(hint),
                 child: InkWell(
                   key: ValueKey('turn-$angle'),
                   onTap: busy
@@ -999,7 +1034,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                           child: FittedBox(
                             fit: BoxFit.scaleDown,
                             child: Text(
-                              label,
+                              context.tr(label),
                               style: const TextStyle(
                                 fontSize: 12,
                                 fontWeight: FontWeight.w600,
@@ -1038,9 +1073,9 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                 Expanded(
                   child: OutlinedButton(
                     onPressed: _showCaptureStage,
-                    child: const FittedBox(
+                    child: FittedBox(
                       fit: BoxFit.scaleDown,
-                      child: Text('Chụp lại'),
+                      child: Text(context.tr('Chụp lại')),
                     ),
                   ),
                 ),
@@ -1144,13 +1179,13 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
       ),
       controls: [
         Text(
-          _photoIssue ?? 'Chưa nhận diện được vùng lưỡi.',
+          context.tr(_photoIssue ?? 'Chưa nhận diện được vùng lưỡi.'),
           textAlign: TextAlign.center,
         ),
-        const Padding(
+        Padding(
           padding: EdgeInsets.symmetric(vertical: 6),
           child: Text(
-            'Xoay ảnh để cuống lưỡi ở trên, đầu lưỡi ở dưới.',
+            context.tr('Xoay ảnh để cuống lưỡi ở trên, đầu lưỡi ở dưới.'),
             textAlign: TextAlign.center,
             style: TextStyle(fontSize: 13),
           ),
@@ -1162,7 +1197,9 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         onPressed: _isTakingPhoto ? null : _retryRotatedPhoto,
         child: FittedBox(
           fit: BoxFit.scaleDown,
-          child: Text(_isTakingPhoto ? 'Đang xử lý…' : 'Nhận diện lại'),
+          child: Text(
+            context.tr(_isTakingPhoto ? 'Đang xử lý…' : 'Nhận diện lại'),
+          ),
         ),
       ),
     );
@@ -1191,7 +1228,10 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                     children: [
                       Icon(icon, size: 17),
                       const SizedBox(width: 4),
-                      Text(label, style: const TextStyle(fontSize: 13)),
+                      Text(
+                        context.tr(label),
+                        style: const TextStyle(fontSize: 13),
+                      ),
                     ],
                   ),
                 ),
@@ -1227,7 +1267,10 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
             Expanded(
               child: Semantics(
                 liveRegion: true,
-                child: Text(instruction, style: const TextStyle(fontSize: 14)),
+                child: Text(
+                  context.tr(instruction),
+                  style: const TextStyle(fontSize: 14),
+                ),
               ),
             ),
           ],
@@ -1247,18 +1290,18 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                         }
                         _axisIssue = null;
                       }),
-                child: const FittedBox(
+                child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text('Lùi một mốc'),
+                  child: Text(context.tr('Lùi một mốc')),
                 ),
               ),
             ),
             Expanded(
               child: TextButton(
                 onPressed: _aligningAxis ? null : _toggleAxisEdit,
-                child: const FittedBox(
+                child: FittedBox(
                   fit: BoxFit.scaleDown,
-                  child: Text('Hủy chọn điểm'),
+                  child: Text(context.tr('Hủy chọn điểm')),
                 ),
               ),
             ),
@@ -1294,7 +1337,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         if (_aligningAxis) const LinearProgressIndicator(),
         if (_axisIssue != null)
           Text(
-            _axisIssue!,
+            context.tr(_axisIssue!),
             textAlign: TextAlign.center,
             style: TextStyle(color: Theme.of(context).colorScheme.error),
           ),
@@ -1306,11 +1349,11 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
             contentPadding: EdgeInsets.zero,
             dense: true,
             controlAffinity: ListTileControlAffinity.leading,
-            title: const FittedBox(
+            title: FittedBox(
               fit: BoxFit.scaleDown,
               alignment: Alignment.centerLeft,
               child: Text(
-                'Cuống ở trên · Chóp ở dưới',
+                context.tr('Cuống ở trên · Chóp ở dưới'),
                 style: TextStyle(fontSize: 15, fontWeight: FontWeight.w500),
               ),
             ),
@@ -1325,7 +1368,10 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         onPressed: _markingAxis || _aligningAxis || !_orientationChecked
             ? null
             : _confirmPhoto,
-        child: const FittedBox(fit: BoxFit.scaleDown, child: Text('Tiếp tục')),
+        child: FittedBox(
+          fit: BoxFit.scaleDown,
+          child: Text(context.tr('Tiếp tục')),
+        ),
       ),
     );
   }
@@ -1390,9 +1436,9 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                       ),
                     ),
                   ),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Chụp ảnh lưỡi',
+                      context.tr('Chụp ảnh lưỡi'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13,
@@ -1440,7 +1486,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
               child: TextButton.icon(
                 onPressed: _showQuickGuideDialog,
                 icon: const Icon(Icons.info_outline, size: 18),
-                label: const Text('Mẹo chụp ảnh rõ'),
+                label: Text(context.tr('Mẹo chụp ảnh rõ')),
                 style: TextButton.styleFrom(
                   minimumSize: const Size(48, 48),
                   textStyle: const TextStyle(fontSize: 11.5),
@@ -1494,9 +1540,11 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                                   ),
                                   const SizedBox(height: 10),
                                   Text(
-                                    _cameraOpening && !_cameraUnavailable
-                                        ? 'Đang kết nối camera…'
-                                        : 'Bạn có thể chọn ảnh từ thư viện.',
+                                    context.tr(
+                                      _cameraOpening && !_cameraUnavailable
+                                          ? 'Đang kết nối camera…'
+                                          : 'Bạn có thể chọn ảnh từ thư viện.',
+                                    ),
                                     textAlign: TextAlign.center,
                                     style: const TextStyle(
                                       fontSize: 12,
@@ -1545,10 +1593,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: Color.alphaBlend(
-                    _statusColor.withValues(alpha: .07),
-                    Colors.white,
-                  ),
+                  color: const Color(0xFF16232E),
                   borderRadius: BorderRadius.circular(12),
                   border: Border.all(color: _statusColor),
                 ),
@@ -1561,10 +1606,16 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                         Icon(
                           _photoIssue != null
                               ? Icons.error_outline
-                              : _liveStatus == LiveTongueStatus.steady ||
-                                    _liveStatus == LiveTongueStatus.capture
-                              ? Icons.check_circle
-                              : Icons.info_outline,
+                              : switch (_signal) {
+                                  CameraGuideSignal.ready =>
+                                    Icons.center_focus_strong,
+                                  CameraGuideSignal.detected =>
+                                    Icons.check_circle,
+                                  CameraGuideSignal.unclear =>
+                                    Icons.info_outline,
+                                  CameraGuideSignal.missing =>
+                                    Icons.error_outline,
+                                },
                           color: _statusColor,
                           size: 21,
                         ),
@@ -1573,7 +1624,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                           child: Semantics(
                             liveRegion: true,
                             child: Text(
-                              _captureMessage,
+                              context.tr(_captureMessage),
                               textAlign: TextAlign.center,
                               style: TextStyle(
                                 fontSize: 14,
@@ -1673,7 +1724,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     children: [
       if (!_liveUnavailable) ...[
         IconButton.filledTonal(
-          tooltip: _autoCapture ? 'Tắt tự chụp' : 'Bật tự chụp',
+          tooltip: context.tr(_autoCapture ? 'Tắt tự chụp' : 'Bật tự chụp'),
           isSelected: _autoCapture,
           onPressed: _isTakingPhoto
               ? null
@@ -1691,9 +1742,11 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         const SizedBox(width: 8),
       ],
       IconButton.filledTonal(
-        tooltip: _hasFlash
-            ? (_flashOn ? 'Tắt flash' : 'Bật flash')
-            : 'Camera này không có flash',
+        tooltip: context.tr(
+          _hasFlash
+              ? (_flashOn ? 'Tắt flash' : 'Bật flash')
+              : 'Camera này không có flash',
+        ),
         onPressed: !_hasFlash || _changingFlash || _isTakingPhoto
             ? null
             : _toggleFlash,
@@ -1739,8 +1792,8 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                             color: Colors.black.withValues(alpha: 0.70),
                             borderRadius: BorderRadius.circular(6),
                           ),
-                          child: const Text(
-                            'TRƯỚC KHI CHỤP',
+                          child: Text(
+                            context.tr('TRƯỚC KHI CHỤP'),
                             style: TextStyle(
                               fontSize: 10,
                               fontWeight: FontWeight.bold,
@@ -1754,8 +1807,8 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                 ),
               ),
               const SizedBox(height: 8),
-              const Text(
-                'Chụp ảnh bề mặt lưỡi',
+              Text(
+                context.tr('Chụp ảnh bề mặt lưỡi'),
                 style: TextStyle(
                   fontSize: 15,
                   fontWeight: FontWeight.bold,
@@ -1763,8 +1816,10 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                 ),
               ),
               const SizedBox(height: 2),
-              const Text(
-                'Chụp rõ toàn bộ lưỡi, từ gốc đến đầu, dưới ánh sáng đều.',
+              Text(
+                context.tr(
+                  'Chụp rõ toàn bộ lưỡi, từ gốc đến đầu, dưới ánh sáng đều.',
+                ),
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 11.5,
@@ -1790,9 +1845,9 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      '3 mẹo chụp ảnh rõ',
+                      context.tr('3 mẹo chụp ảnh rõ'),
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(
                         fontSize: 14,
@@ -1811,8 +1866,8 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                       color: BreathCareColors.primaryTint,
                       borderRadius: BorderRadius.circular(6),
                     ),
-                    child: const Text(
-                      'ẢNH THỰC TẾ',
+                    child: Text(
+                      context.tr('ẢNH THỰC TẾ'),
                       style: TextStyle(
                         fontSize: 9.5,
                         fontWeight: FontWeight.bold,
@@ -1853,10 +1908,12 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
           color: BreathCareColors.surface,
           borderRadius: BorderRadius.circular(14),
           clipBehavior: Clip.antiAlias,
-          child: const ExpansionTile(
+          child: ExpansionTile(
             leading: Icon(Icons.grid_on_outlined),
-            title: Text('Từ ảnh chụp đến kết quả'),
-            subtitle: Text('Cách kiểm tra lưới và cách ứng dụng phân tích ảnh'),
+            title: Text(context.tr('Từ ảnh chụp đến kết quả')),
+            subtitle: Text(
+              context.tr('Cách kiểm tra lưới và cách ứng dụng phân tích ảnh'),
+            ),
             childrenPadding: EdgeInsets.fromLTRB(16, 0, 16, 16),
             expandedCrossAxisAlignment: CrossAxisAlignment.start,
             children: [
@@ -1889,14 +1946,14 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
             child: Container(
               constraints: const BoxConstraints(minHeight: 44),
               padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 11),
-              child: const Row(
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(Icons.camera_alt, color: Colors.white, size: 18),
                   SizedBox(width: 8),
                   Flexible(
                     child: Text(
-                      'Mở camera',
+                      context.tr('Mở camera'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 14.5,
@@ -1924,7 +1981,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(color: BreathCareColors.border),
               ),
-              child: const Row(
+              child: Row(
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   Icon(
@@ -1935,7 +1992,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                   SizedBox(width: 6),
                   Flexible(
                     child: Text(
-                      'Chọn ảnh có sẵn',
+                      context.tr('Chọn ảnh có sẵn'),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 13.5,
@@ -2013,7 +2070,7 @@ class _CameraTopBar extends StatelessWidget {
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            caption,
+                            context.tr(caption),
                             style: const TextStyle(
                               fontSize: 10.5,
                               fontWeight: FontWeight.bold,
@@ -2025,7 +2082,7 @@ class _CameraTopBar extends StatelessWidget {
                         FittedBox(
                           fit: BoxFit.scaleDown,
                           child: Text(
-                            title,
+                            context.tr(title),
                             style: const TextStyle(
                               fontSize: 16,
                               fontWeight: FontWeight.w600,
@@ -2079,7 +2136,7 @@ class _CaptureSideAction extends StatelessWidget {
             ),
             const SizedBox(height: 4),
             Text(
-              label,
+              context.tr(label),
               textAlign: TextAlign.center,
               style: const TextStyle(
                 fontSize: 11,
@@ -2107,14 +2164,14 @@ class _CaptureStep extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
         Text(
-          title,
+          context.tr(title),
           style: const TextStyle(
             fontWeight: FontWeight.w600,
             color: BreathCareColors.primaryDark,
           ),
         ),
         const SizedBox(height: 4),
-        Text(text, style: const TextStyle(height: 1.4)),
+        Text(context.tr(text), style: const TextStyle(height: 1.4)),
       ],
     ),
   );
@@ -2170,7 +2227,7 @@ class _GuidePhotoCard extends StatelessWidget {
                         shape: BoxShape.circle,
                       ),
                       child: Text(
-                        stepNumber,
+                        context.tr(stepNumber),
                         style: const TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.bold,
@@ -2181,7 +2238,7 @@ class _GuidePhotoCard extends StatelessWidget {
                     const SizedBox(width: 5),
                     Expanded(
                       child: Text(
-                        title,
+                        context.tr(title),
                         style: const TextStyle(
                           fontSize: 12.5,
                           fontWeight: FontWeight.bold,
@@ -2193,7 +2250,7 @@ class _GuidePhotoCard extends StatelessWidget {
                 ),
                 const SizedBox(height: 2),
                 Text(
-                  description,
+                  context.tr(description),
                   style: const TextStyle(
                     fontSize: 11,
                     color: BreathCareColors.textSecondary,
@@ -2239,7 +2296,7 @@ class _DialogStepRow extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                title,
+                context.tr(title),
                 style: const TextStyle(
                   fontSize: 12.5,
                   fontWeight: FontWeight.bold,
@@ -2247,7 +2304,7 @@ class _DialogStepRow extends StatelessWidget {
                 ),
               ),
               Text(
-                description,
+                context.tr(description),
                 style: const TextStyle(
                   fontSize: 11,
                   color: BreathCareColors.textSecondary,

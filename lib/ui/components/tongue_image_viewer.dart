@@ -5,6 +5,8 @@ import 'package:flutter/rendering.dart' show RenderRepaintBoundary;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/language.dart';
+
 enum _PhotoAction { share, save, details }
 
 class TongueImageViewer extends StatefulWidget {
@@ -53,7 +55,7 @@ class _TongueImageViewerState extends State<TongueImageViewer> {
   Widget build(BuildContext context) => Semantics(
     button: true,
     explicitChildNodes: true,
-    label: 'Mở ảnh toàn màn hình',
+    label: context.tr('Mở ảnh toàn màn hình'),
     child: GestureDetector(
       behavior: HitTestBehavior.opaque,
       onTap: _open,
@@ -86,33 +88,42 @@ class _FullPhotoState extends State<_FullPhoto> {
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: const Text('Chi tiết ảnh'),
+        title: Text(context.tr('Chi tiết ảnh')),
         content: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
           mainAxisSize: MainAxisSize.min,
           children: [
             Text(
-              'Ảnh phân tích  ${size.width.round()} × ${size.height.round()} px',
+              context.tr(
+                'Ảnh phân tích  ${size.width.round()} × ${size.height.round()} px',
+              ),
             ),
             Text(
-              'Ảnh xuất  PNG · ${(view.width * scale).ceil()} × ${(view.height * scale).ceil()} px',
+              context.tr(
+                'Ảnh xuất  PNG · ${(view.width * scale).ceil()} × ${(view.height * scale).ceil()} px',
+              ),
             ),
-            Text('Thu phóng  ${zoom.toStringAsFixed(1)}×'),
-            if (photo.regionCount > 0) Text('Số vùng  ${photo.regionCount}'),
+            Text(context.tr('Thu phóng  ${zoom.toStringAsFixed(1)}×')),
+            if (photo.regionCount > 0)
+              Text(context.tr('Số vùng  ${photo.regionCount}')),
             if (photo.coverage != null)
               Text(
-                'Độ phủ rêu ước tính  ${photo.coverage!.toStringAsFixed(1)}%',
+                context.tr(
+                  'Độ phủ rêu ước tính  ${photo.coverage!.toStringAsFixed(1)}%',
+                ),
               ),
             const SizedBox(height: 12),
-            const Text(
-              'Ảnh lưu và chia sẻ gồm phần đang xem và các lớp đang bật.',
+            Text(
+              context.tr(
+                'Ảnh lưu và chia sẻ gồm phần đang xem và các lớp đang bật.',
+              ),
             ),
           ],
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Đóng'),
+            child: Text(context.tr('Đóng')),
           ),
         ],
       ),
@@ -170,7 +181,7 @@ class _FullPhotoState extends State<_FullPhoto> {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
       ..hideCurrentSnackBar()
-      ..showSnackBar(SnackBar(content: Text(message)));
+      ..showSnackBar(SnackBar(content: Text(context.tr(message))));
   }
 
   @override
@@ -183,13 +194,13 @@ class _FullPhotoState extends State<_FullPhoto> {
         foregroundColor: Colors.white,
         systemOverlayStyle: SystemUiOverlayStyle.light,
         leading: IconButton(
-          tooltip: 'Đóng ảnh',
+          tooltip: context.tr('Đóng ảnh'),
           onPressed: () => Navigator.pop(context),
           icon: const Icon(Icons.close),
         ),
         actions: [
           IconButton(
-            tooltip: 'Cài đặt hiển thị ảnh lưỡi',
+            tooltip: context.tr('Cài đặt hiển thị ảnh lưỡi'),
             onPressed: () => photo.onSettings(context),
             icon: const Icon(Icons.settings_outlined),
           ),
@@ -206,7 +217,7 @@ class _FullPhotoState extends State<_FullPhoto> {
             )
           else
             PopupMenuButton<_PhotoAction>(
-              tooltip: 'Tùy chọn ảnh',
+              tooltip: context.tr('Tùy chọn ảnh'),
               icon: const Icon(Icons.more_vert),
               position: PopupMenuPosition.under,
               onSelected: _handle,
@@ -225,7 +236,7 @@ class _FullPhotoState extends State<_FullPhoto> {
                           color: Theme.of(context).colorScheme.onSurface,
                         ),
                         const SizedBox(width: 12),
-                        Flexible(child: Text(title)),
+                        Flexible(child: Text(context.tr(title))),
                       ],
                     ),
                   ),
@@ -316,7 +327,7 @@ class _ZoomablePhotoState extends State<_ZoomablePhoto> {
                 backgroundColor: Colors.black54,
                 foregroundColor: Colors.white,
               ),
-              tooltip: 'Đặt lại thu phóng',
+              tooltip: context.tr('Đặt lại thu phóng'),
               onPressed: _resetZoom,
               icon: const Icon(Icons.fit_screen_outlined),
             ),

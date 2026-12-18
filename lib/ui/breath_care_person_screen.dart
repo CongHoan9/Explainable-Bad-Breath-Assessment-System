@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/database/care_tracking_models.dart';
 import '../model/assessment_person.dart';
 import 'theme/breath_care_theme.dart';
@@ -186,8 +187,8 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                       ),
                       const SizedBox(width: 12),
                       Expanded(
-                        child: const Text(
-                          'NGƯỜI ĐƯỢC ĐÁNH GIÁ',
+                        child: Text(
+                          context.tr('NGƯỜI ĐƯỢC ĐÁNH GIÁ'),
                           style: TextStyle(
                             fontSize: 15,
                             fontWeight: FontWeight.w700,
@@ -227,22 +228,24 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                       child: Column(
                         crossAxisAlignment: CrossAxisAlignment.stretch,
                         children: [
-                          const Text(
-                            'Ảnh và câu trả lời trong lần đánh giá này là của ai?',
+                          Text(
+                            context.tr(
+                              'Ảnh và câu trả lời trong lần đánh giá này là của ai?',
+                            ),
                           ),
                           const SizedBox(height: 12),
                           Wrap(
                             spacing: 12,
                             children: [
                               ChoiceChip(
-                                label: const Text('Cho bản thân'),
+                                label: Text(context.tr('Cho bản thân')),
                                 selected: _isSelf,
                                 onSelected: _saving
                                     ? null
                                     : (_) => _changePerson(true),
                               ),
                               ChoiceChip(
-                                label: const Text('Chụp cho người khác'),
+                                label: Text(context.tr('Chụp cho người khác')),
                                 selected: !_isSelf,
                                 onSelected: _saving
                                     ? null
@@ -257,14 +260,14 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                             DropdownButtonFormField<String>(
                               key: const ValueKey('person-family-member'),
                               isExpanded: true,
-                              decoration: const InputDecoration(
-                                labelText: 'Chọn thân nhân',
+                              decoration: InputDecoration(
+                                labelText: context.tr('Chọn thân nhân'),
                               ),
                               initialValue: _selectedRelative?.id ?? '',
                               items: [
-                                const DropdownMenuItem(
+                                DropdownMenuItem(
                                   value: '',
-                                  child: Text('Nhập người khác'),
+                                  child: Text(context.tr('Nhập người khác')),
                                 ),
                                 for (final member
                                     in widget.profile!.familyMembers)
@@ -289,13 +292,13 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                                 ? null
                                 : 80,
                             textCapitalization: TextCapitalization.words,
-                            decoration: const InputDecoration(
-                              labelText: 'Họ và tên',
+                            decoration: InputDecoration(
+                              labelText: context.tr('Họ và tên'),
                             ),
                             onChanged: _invalidateConfirmation,
                             validator: (value) =>
                                 value == null || value.trim().isEmpty
-                                ? 'Vui lòng nhập họ và tên.'
+                                ? context.tr('Vui lòng nhập họ và tên.')
                                 : null,
                           ),
                           if (!_isSelf) ...[
@@ -306,14 +309,16 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                               enabled: !_saving,
                               readOnly: _selectedRelative != null,
                               maxLength: 80,
-                              decoration: const InputDecoration(
-                                labelText: 'Mối quan hệ',
+                              decoration: InputDecoration(
+                                labelText: context.tr('Mối quan hệ'),
                                 counterText: '',
                               ),
                               onChanged: _invalidateConfirmation,
                               validator: (value) =>
                                   value == null || value.trim().isEmpty
-                                  ? 'Nhập mối quan hệ với người được đánh giá.'
+                                  ? context.tr(
+                                      'Nhập mối quan hệ với người được đánh giá.',
+                                    )
                                   : null,
                             ),
                           ],
@@ -324,8 +329,8 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                               controller: _age,
                               enabled: !_saving,
                               keyboardType: TextInputType.number,
-                              decoration: const InputDecoration(
-                                labelText: 'Tuổi',
+                              decoration: InputDecoration(
+                                labelText: context.tr('Tuổi'),
                               ),
                               onChanged: _invalidateConfirmation,
                               validator: (value) {
@@ -334,7 +339,7 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                                 }
                                 final age = int.tryParse(value?.trim() ?? '');
                                 return age == null || age < 1 || age > 120
-                                    ? 'Nhập tuổi từ 1 đến 120.'
+                                    ? context.tr('Nhập tuổi từ 1 đến 120.')
                                     : null;
                               },
                             ),
@@ -344,17 +349,17 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                                 'gender-$_isSelf-${_selectedRelative?.id}',
                               ),
                               initialValue: _gender,
-                              decoration: const InputDecoration(
-                                labelText: 'Giới tính',
+                              decoration: InputDecoration(
+                                labelText: context.tr('Giới tính'),
                               ),
-                              items: const [
+                              items: [
                                 DropdownMenuItem(
                                   value: 'male',
-                                  child: Text('Nam'),
+                                  child: Text(context.tr('Nam')),
                                 ),
                                 DropdownMenuItem(
                                   value: 'female',
-                                  child: Text('Nữ'),
+                                  child: Text(context.tr('Nữ')),
                                 ),
                               ],
                               onChanged: _saving
@@ -364,7 +369,7 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                                       _confirmed = false;
                                     }),
                               validator: (value) => _isSelf && value == null
-                                  ? 'Vui lòng chọn giới tính.'
+                                  ? context.tr('Vui lòng chọn giới tính.')
                                   : null,
                             ),
                             for (final (controller, label, length, inputType)
@@ -395,7 +400,7 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                                 maxLength: length,
                                 keyboardType: inputType,
                                 decoration: InputDecoration(
-                                  labelText: label,
+                                  labelText: context.tr(label),
                                   counterText: '',
                                 ),
                                 onChanged: _invalidateConfirmation,
@@ -407,8 +412,10 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                             color: Colors.transparent,
                             child: CheckboxListTile(
                               contentPadding: EdgeInsets.zero,
-                              title: const Text(
-                                'Tôi xác nhận thông tin và ảnh thuộc người được đánh giá ở trên.',
+                              title: Text(
+                                context.tr(
+                                  'Tôi xác nhận thông tin và ảnh thuộc người được đánh giá ở trên.',
+                                ),
                               ),
                               value: _confirmed,
                               onChanged: _saving
@@ -417,8 +424,10 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                                         setState(() => _confirmed = value!),
                             ),
                           ),
-                          const Text(
-                            'Hãy trả lời bảng hỏi theo tình trạng của người này.',
+                          Text(
+                            context.tr(
+                              'Hãy trả lời bảng hỏi theo tình trạng của người này.',
+                            ),
                             style: TextStyle(
                               color: BreathCareColors.textSecondary,
                             ),
@@ -427,7 +436,7 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                             Padding(
                               padding: const EdgeInsets.only(top: 12),
                               child: Text(
-                                _error!,
+                                context.tr(_error!),
                                 style: TextStyle(
                                   color: Theme.of(context).colorScheme.error,
                                 ),
@@ -437,7 +446,11 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
                           FilledButton(
                             onPressed: _saving || !_confirmed ? null : _save,
                             child: Text(
-                              _saving ? 'Đang lưu…' : 'Xác nhận và mở bảng hỏi',
+                              context.tr(
+                                _saving
+                                    ? 'Đang lưu…'
+                                    : 'Xác nhận và mở bảng hỏi',
+                              ),
                             ),
                           ),
                         ],

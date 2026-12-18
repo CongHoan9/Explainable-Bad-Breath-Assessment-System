@@ -3,6 +3,7 @@ import 'dart:async';
 import 'package:material_ui/material_ui.dart';
 import 'package:path/path.dart' as path;
 
+import '../l10n/language.dart';
 import '../data/care_notification_service.dart';
 
 import '../data/database/breath_care_database.dart';
@@ -171,10 +172,12 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
     var selectedMinute = 30;
     var durationSec = 180;
     final titleController = TextEditingController(
-      text: 'Tăng thời gian chải răng buổi trưa',
+      text: context.tr('Tăng thời gian chải răng buổi trưa'),
     );
     final descController = TextEditingController(
-      text: 'Chải răng kỹ sau bữa ăn 30 phút và súc miệng nước lọc.',
+      text: context.tr(
+        'Chải răng kỹ sau bữa ăn 30 phút và súc miệng nước lọc.',
+      ),
     );
 
     final created = await showDialog<bool>(
@@ -185,8 +188,8 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
           shape: RoundedRectangleBorder(
             borderRadius: BorderRadius.circular(16),
           ),
-          title: const Text(
-            'Thêm nhắc nhở chăm sóc',
+          title: Text(
+            context.tr('Thêm nhắc nhở chăm sóc'),
             style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
           ),
           content: SingleChildScrollView(
@@ -194,8 +197,8 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
               mainAxisSize: MainAxisSize.min,
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                const Text(
-                  'Loại nhắc nhở',
+                Text(
+                  context.tr('Loại nhắc nhở'),
                   style: TextStyle(
                     fontSize: 12,
                     fontWeight: FontWeight.w600,
@@ -217,7 +220,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                       InkWell(
                         onTap: () => setDialogState(() {
                           selectedType = type;
-                          titleController.text = switch (type) {
+                          titleController.text = context.tr(switch (type) {
                             CareReminderType.brushTeeth =>
                               'Tăng thời gian chải răng (3 phút)',
                             CareReminderType.tongueScrape =>
@@ -227,7 +230,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                             CareReminderType.hydration =>
                               'Uống nước lọc giảm khô miệng',
                             _ => 'Hạn chế ăn đêm chống trào ngược',
-                          };
+                          });
                         }),
                         borderRadius: BorderRadius.circular(8),
                         child: Container(
@@ -242,7 +245,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                             borderRadius: BorderRadius.circular(8),
                           ),
                           child: Text(
-                            type.label,
+                            context.tr(type.label),
                             style: TextStyle(
                               fontSize: 11,
                               fontWeight: FontWeight.w600,
@@ -258,8 +261,8 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                 const SizedBox(height: 12),
                 TextField(
                   controller: titleController,
-                  decoration: const InputDecoration(
-                    labelText: 'Tiêu đề nhắc nhở',
+                  decoration: InputDecoration(
+                    labelText: context.tr('Tiêu đề nhắc nhở'),
                     isDense: true,
                     border: OutlineInputBorder(),
                   ),
@@ -268,8 +271,8 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                 TextField(
                   controller: descController,
                   maxLines: 2,
-                  decoration: const InputDecoration(
-                    labelText: 'Ghi chú thực hiện',
+                  decoration: InputDecoration(
+                    labelText: context.tr('Ghi chú thực hiện'),
                     isDense: true,
                     border: OutlineInputBorder(),
                   ),
@@ -279,8 +282,8 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                   crossAxisAlignment: WrapCrossAlignment.center,
                   spacing: 4,
                   children: [
-                    const Text(
-                      'Giờ nhắc:',
+                    Text(
+                      context.tr('Giờ nhắc:'),
                       style: TextStyle(
                         fontSize: 12,
                         fontWeight: FontWeight.w600,
@@ -316,8 +319,8 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                     spacing: 6,
                     runSpacing: 6,
                     children: [
-                      const Text(
-                        'Thời lượng mục tiêu:',
+                      Text(
+                        context.tr('Thời lượng mục tiêu:'),
                         style: TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -339,7 +342,11 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                               borderRadius: BorderRadius.circular(6),
                             ),
                             child: Text(
-                              sec == 120 ? '2p' : (sec == 150 ? '2p30' : '3p'),
+                              context.tr(
+                                sec == 120
+                                    ? '2p'
+                                    : (sec == 150 ? '2p30' : '3p'),
+                              ),
                               style: TextStyle(
                                 fontSize: 11,
                                 fontWeight: FontWeight.bold,
@@ -360,15 +367,15 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
           actions: [
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(false),
-              child: const Text(
-                'Hủy',
+              child: Text(
+                context.tr('Hủy'),
                 style: TextStyle(color: BreathCareColors.textSecondary),
               ),
             ),
             TextButton(
               onPressed: () => Navigator.of(ctx).pop(true),
-              child: const Text(
-                'Lưu lịch nhắc',
+              child: Text(
+                context.tr('Lưu lịch nhắc'),
                 style: TextStyle(
                   color: BreathCareColors.primaryDark,
                   fontWeight: FontWeight.bold,
@@ -407,12 +414,14 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: const Text(
-          'Xóa lịch sử và dữ liệu chăm sóc',
+        title: Text(
+          context.tr('Xóa lịch sử và dữ liệu chăm sóc'),
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
-        content: const Text(
-          'Các kết quả đánh giá, lịch nhắc và nhật ký chăm sóc sẽ bị xóa khỏi thiết bị. Các tùy chọn chăm sóc sẽ trở về mặc định.',
+        content: Text(
+          context.tr(
+            'Các kết quả đánh giá, lịch nhắc và nhật ký chăm sóc sẽ bị xóa khỏi thiết bị. Các tùy chọn chăm sóc sẽ trở về mặc định.',
+          ),
           style: TextStyle(
             fontSize: 13,
             color: BreathCareColors.textSecondary,
@@ -422,8 +431,8 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(
-              'Hủy bỏ',
+            child: Text(
+              context.tr('Hủy bỏ'),
               style: TextStyle(color: BreathCareColors.textSecondary),
             ),
           ),
@@ -436,8 +445,8 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
               await _syncFromDatabase();
               if (mounted) setState(() {});
             },
-            child: const Text(
-              'Xác nhận xóa',
+            child: Text(
+              context.tr('Xác nhận xóa'),
               style: TextStyle(
                 color: BreathCareColors.alertText,
                 fontWeight: FontWeight.bold,
@@ -468,17 +477,21 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
       builder: (ctx) => AlertDialog(
         scrollable: true,
         title: Text(
-          savedFile == null ? 'Chưa lưu được bản sao' : 'Đã lưu bản sao',
+          context.tr(
+            savedFile == null ? 'Chưa lưu được bản sao' : 'Đã lưu bản sao',
+          ),
         ),
         content: Text(
-          savedFile == null
-              ? 'Hãy thử lại sau.'
-              : 'Kết quả đánh giá, lịch nhắc và nhật ký chăm sóc đã được lưu trên thiết bị trong tệp $savedFile.',
+          context.tr(
+            savedFile == null
+                ? 'Hãy thử lại sau.'
+                : 'Kết quả đánh giá, lịch nhắc và nhật ký chăm sóc đã được lưu trên thiết bị trong tệp $savedFile.',
+          ),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text('Đóng'),
+            child: Text(context.tr('Đóng')),
           ),
         ],
       ),
@@ -520,8 +533,8 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const Text(
-                                'Theo dõi việc chăm sóc',
+                              Text(
+                                context.tr('Theo dõi việc chăm sóc'),
                                 style: TextStyle(
                                   fontSize: 13.5,
                                   fontWeight: FontWeight.bold,
@@ -576,8 +589,10 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                     ),
                                   ),
                                   alignment: Alignment.center,
-                                  child: const Text(
-                                    'Xem chi tiết tiến triển tại trang Lịch sử',
+                                  child: Text(
+                                    context.tr(
+                                      'Xem chi tiết tiến triển tại trang Lịch sử',
+                                    ),
                                     style: TextStyle(
                                       fontSize: 12,
                                       fontWeight: FontWeight.w600,
@@ -596,7 +611,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                           child: Column(
                             crossAxisAlignment: CrossAxisAlignment.stretch,
                             children: [
-                              const Row(
+                              Row(
                                 children: [
                                   Icon(
                                     Icons.timer_outlined,
@@ -606,7 +621,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                   SizedBox(width: 8),
                                   Expanded(
                                     child: Text(
-                                      'Thời gian chải răng',
+                                      context.tr('Thời gian chải răng'),
                                       style: TextStyle(
                                         fontSize: 13.5,
                                         fontWeight: FontWeight.bold,
@@ -617,8 +632,10 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                 ],
                               ),
                               const SizedBox(height: 8),
-                              const Text(
-                                'Chọn thời gian chải răng rồi dùng bộ đếm giờ để theo dõi.',
+                              Text(
+                                context.tr(
+                                  'Chọn thời gian chải răng rồi dùng bộ đếm giờ để theo dõi.',
+                                ),
                                 style: TextStyle(
                                   fontSize: 11.5,
                                   color: BreathCareColors.textSecondary,
@@ -659,11 +676,13 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                           ),
                                           alignment: Alignment.center,
                                           child: Text(
-                                            sec == 120
-                                                ? '2 phút'
-                                                : (sec == 150
-                                                      ? '2p 30s'
-                                                      : '3 phút'),
+                                            context.tr(
+                                              sec == 120
+                                                  ? '2 phút'
+                                                  : (sec == 150
+                                                        ? '2p 30s'
+                                                        : '3 phút'),
+                                            ),
                                             style: TextStyle(
                                               fontSize: 12,
                                               fontWeight: FontWeight.bold,
@@ -686,7 +705,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                 child: InkWell(
                                   onTap: _openBrushingTimer,
                                   borderRadius: BorderRadius.circular(10),
-                                  child: const Padding(
+                                  child: Padding(
                                     padding: EdgeInsets.symmetric(
                                       horizontal: 14,
                                       vertical: 11,
@@ -703,7 +722,9 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                         SizedBox(width: 8),
                                         Flexible(
                                           child: Text(
-                                            'Bắt đầu bộ đếm giờ chải răng & lưỡi',
+                                            context.tr(
+                                              'Bắt đầu bộ đếm giờ chải răng & lưỡi',
+                                            ),
                                             overflow: TextOverflow.ellipsis,
                                             style: TextStyle(
                                               fontSize: 12.5,
@@ -738,9 +759,9 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                     color: BreathCareColors.primaryDark,
                                   ),
                                   const SizedBox(width: 8),
-                                  const Expanded(
+                                  Expanded(
                                     child: Text(
-                                      'Lịch nhắc chăm sóc',
+                                      context.tr('Lịch nhắc chăm sóc'),
                                       overflow: TextOverflow.ellipsis,
                                       style: TextStyle(
                                         fontSize: 13.5,
@@ -765,7 +786,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                               BreathCareColors.primaryContainer,
                                         ),
                                       ),
-                                      child: const Row(
+                                      child: Row(
                                         mainAxisSize: MainAxisSize.min,
                                         children: [
                                           Icon(
@@ -775,7 +796,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                           ),
                                           SizedBox(width: 3),
                                           Text(
-                                            'Thêm',
+                                            context.tr('Thêm'),
                                             style: TextStyle(
                                               fontSize: 11.5,
                                               fontWeight: FontWeight.bold,
@@ -791,7 +812,9 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                               ),
                               const SizedBox(height: 8),
                               Text(
-                                'Hôm nay đã hoàn thành ${_adherence.todayCompletedCount}/${_adherence.todayTotalDailyReminders} nhắc nhở hằng ngày · Tỷ lệ 7 ngày: ${_adherence.weeklyAdherencePercent.round()}%',
+                                context.tr(
+                                  'Hôm nay đã hoàn thành ${_adherence.todayCompletedCount}/${_adherence.todayTotalDailyReminders} nhắc nhở hằng ngày · Tỷ lệ 7 ngày: ${_adherence.weeklyAdherencePercent.round()}%',
+                                ),
                                 style: const TextStyle(
                                   fontSize: 11.5,
                                   color: BreathCareColors.textSecondary,
@@ -799,8 +822,10 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                               ),
                               const SizedBox(height: 10),
                               if (_reminders.isEmpty)
-                                const Text(
-                                  'Chưa có lịch nhắc. Bấm Thêm để đặt giờ nhắc hoặc hoàn thành một lần đánh giá để nhận gợi ý.',
+                                Text(
+                                  context.tr(
+                                    'Chưa có lịch nhắc. Bấm Thêm để đặt giờ nhắc hoặc hoàn thành một lần đánh giá để nhận gợi ý.',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 12,
                                     color: BreathCareColors.textMuted,
@@ -860,7 +885,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                             child: Column(
                               crossAxisAlignment: CrossAxisAlignment.stretch,
                               children: [
-                                const Row(
+                                Row(
                                   children: [
                                     Icon(
                                       Icons.shield,
@@ -870,7 +895,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                     SizedBox(width: 8),
                                     Expanded(
                                       child: Text(
-                                        'Dữ liệu và quyền riêng tư',
+                                        context.tr('Dữ liệu và quyền riêng tư'),
                                         style: TextStyle(
                                           fontSize: 13.5,
                                           fontWeight: FontWeight.bold,
@@ -881,8 +906,10 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                   ],
                                 ),
                                 const SizedBox(height: 10),
-                                const Text(
-                                  'Ảnh lưỡi và câu trả lời được xử lý trên thiết bị. Bạn có thể lưu bản sao kết quả hoặc xóa lịch sử và dữ liệu chăm sóc tại đây.',
+                                Text(
+                                  context.tr(
+                                    'Ảnh lưỡi và câu trả lời được xử lý trên thiết bị. Bạn có thể lưu bản sao kết quả hoặc xóa lịch sử và dữ liệu chăm sóc tại đây.',
+                                  ),
                                   style: TextStyle(
                                     fontSize: 11.5,
                                     color: BreathCareColors.textSecondary,
@@ -895,7 +922,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                   icon: const Icon(
                                     Icons.file_download_outlined,
                                   ),
-                                  label: const Text('Lưu bản sao'),
+                                  label: Text(context.tr('Lưu bản sao')),
                                 ),
                                 const SizedBox(height: 6),
                                 OutlinedButton.icon(
@@ -904,7 +931,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
                                     foregroundColor: BreathCareColors.alertText,
                                   ),
                                   icon: const Icon(Icons.delete_outline),
-                                  label: const Text('Xóa toàn bộ'),
+                                  label: Text(context.tr('Xóa toàn bộ')),
                                 ),
                               ],
                             ),
@@ -952,7 +979,9 @@ class _ReminderTile extends StatelessWidget {
                 children: [
                   Flexible(
                     child: Text(
-                      reminder.title,
+                      reminder.hasSystemTitle
+                          ? context.tr(reminder.title)
+                          : reminder.title,
                       style: TextStyle(
                         fontSize: 13,
                         fontWeight: FontWeight.w600,
@@ -973,8 +1002,8 @@ class _ReminderTile extends StatelessWidget {
                         color: BreathCareColors.primaryTint,
                         borderRadius: BorderRadius.circular(4),
                       ),
-                      child: const Text(
-                        'Gợi ý',
+                      child: Text(
+                        context.tr('Gợi ý'),
                         style: TextStyle(
                           fontSize: 9.5,
                           fontWeight: FontWeight.bold,
@@ -987,9 +1016,11 @@ class _ReminderTile extends StatelessWidget {
               ),
               const SizedBox(height: 2),
               Text(
-                durationLabel != null
-                    ? '${reminder.scheduleSummary} · Mục tiêu: $durationLabel'
-                    : reminder.scheduleSummary,
+                context.tr(
+                  durationLabel != null
+                      ? '${reminder.scheduleSummary} · Mục tiêu: $durationLabel'
+                      : reminder.scheduleSummary,
+                ),
                 style: const TextStyle(
                   fontSize: 11,
                   fontWeight: FontWeight.w500,
@@ -999,8 +1030,8 @@ class _ReminderTile extends StatelessWidget {
               if (reminder.description.isNotEmpty) ...[
                 const SizedBox(height: 2),
                 Text(
-                  reminder.isAutoGenerated
-                      ? assessmentDisplayText(reminder.description)
+                  reminder.hasSystemTitle
+                      ? context.tr(assessmentDisplayText(reminder.description))
                       : reminder.description,
                   style: const TextStyle(
                     fontSize: 11,
@@ -1044,9 +1075,11 @@ class _ReminderTile extends StatelessWidget {
                         ),
                         const SizedBox(width: 5),
                         Text(
-                          isDoneToday
-                              ? 'Đã hoàn thành hôm nay'
-                              : 'Đánh dấu hoàn thành',
+                          context.tr(
+                            isDoneToday
+                                ? 'Đã hoàn thành hôm nay'
+                                : 'Đánh dấu hoàn thành',
+                          ),
                           style: TextStyle(
                             fontSize: 11,
                             fontWeight: FontWeight.w600,
@@ -1132,7 +1165,7 @@ class _MetricTile extends StatelessWidget {
       child: Column(
         children: [
           Text(
-            value,
+            context.tr(value),
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
@@ -1141,7 +1174,7 @@ class _MetricTile extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            label,
+            context.tr(label),
             textAlign: TextAlign.center,
             style: const TextStyle(
               fontSize: 11,

@@ -32,6 +32,12 @@ import 'package:mobileapp/ui/breath_care_sign_in_screen.dart';
 import 'package:mobileapp/ui/breath_care_welcome_screens.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    final platform = TestWidgetsFlutterBinding.instance.platformDispatcher;
+    platform.localesTestValue = const [Locale('vi')];
+    addTearDown(platform.clearLocalesTestValue);
+  });
   setUp(() {
     AssessmentHistoryRepository.clearAll();
   });
@@ -819,6 +825,9 @@ void main() {
     expect(find.byType(BreathCareOnboardingScreen), findsNothing);
     ready.complete();
     await tester.pumpAndSettle();
+    expect(find.text('Vui lòng chọn ngôn ngữ'), findsOneWidget);
+    await tester.tap(find.byKey(const ValueKey('language-continue')));
+    await tester.pumpAndSettle();
     expect(find.text('Bắt đầu bằng ảnh lưỡi'), findsOneWidget);
 
     await tester.drag(find.byType(PageView), const Offset(-300, 0));
@@ -870,6 +879,8 @@ void main() {
         openWorkspace: (_) async {},
       ),
     );
+    await tester.pumpAndSettle();
+    await tester.tap(find.byKey(const ValueKey('language-continue')));
     await tester.pumpAndSettle();
     await tester.tap(find.text('Bỏ qua'));
     await tester.pumpAndSettle();

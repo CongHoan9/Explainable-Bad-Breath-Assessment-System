@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/care_notification_service.dart';
 import '../data/database/breath_care_database.dart';
 import '../data/database/care_schedule_repository.dart';
@@ -87,7 +88,7 @@ class _BreathCareCareCalendarState extends State<BreathCareCareCalendar>
   void _showError(String message) {
     if (!mounted) return;
     ScaffoldMessenger.of(context)
-        .showSnackBar(SnackBar(content: Text(message)));
+        .showSnackBar(SnackBar(content: Text(context.tr(message))));
   }
 
   // Dùng chung biểu mẫu cho lịch mới và lịch cần dời giờ.
@@ -128,16 +129,16 @@ class _BreathCareCareCalendarState extends State<BreathCareCareCalendar>
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: const Text('Xóa mốc đã đánh dấu?'),
+        title: Text(context.tr('Xóa mốc đã đánh dấu?')),
         content: Text(appointment.title),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
+            child: Text(context.tr('Hủy')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Xóa'),
+            child: Text(context.tr('Xóa')),
           ),
         ],
       ),
@@ -190,19 +191,19 @@ class _BreathCareCareCalendarState extends State<BreathCareCareCalendar>
         Row(
           children: [
             IconButton(
-              tooltip: 'Tháng trước',
+              tooltip: context.tr('Tháng trước'),
               onPressed: () => _changeMonth(-1),
               icon: const Icon(Icons.chevron_left),
             ),
             Expanded(
               child: Text(
-                'Tháng ${_month.month}/${_month.year}',
+                context.tr('Tháng ${_month.month}/${_month.year}'),
                 textAlign: TextAlign.center,
                 style: Theme.of(context).textTheme.titleMedium,
               ),
             ),
             IconButton(
-              tooltip: 'Tháng sau',
+              tooltip: context.tr('Tháng sau'),
               onPressed: () => _changeMonth(1),
               icon: const Icon(Icons.chevron_right),
             ),
@@ -215,7 +216,12 @@ class _BreathCareCareCalendarState extends State<BreathCareCareCalendar>
           mainAxisExtent: 46,
           children: [
             for (final weekday in ['T2', 'T3', 'T4', 'T5', 'T6', 'T7', 'CN'])
-              Center(child: Text(weekday, style: const TextStyle(fontSize: 9))),
+              Center(
+                child: Text(
+                  context.tr(weekday),
+                  style: const TextStyle(fontSize: 9),
+                ),
+              ),
             for (var blank = 0; blank < weekdayOffset; blank++)
               const SizedBox(),
             for (var day = 1; day <= dayCount; day++)
@@ -229,8 +235,9 @@ class _BreathCareCareCalendarState extends State<BreathCareCareCalendar>
                   return Semantics(
                     button: true,
                     selected: selected,
-                    label:
-                        '${_dateLabel(date)}${items.isEmpty ? '' : ', ${items.length} mốc'}${unread ? ', có thông báo mới' : ''}',
+                    label: context.tr(
+                      '${_dateLabel(date)}${items.isEmpty ? '' : ', ${items.length} mốc'}${unread ? ', có thông báo mới' : ''}',
+                    ),
                     excludeSemantics: true,
                     onTap: selectDay,
                     child: InkWell(
@@ -275,11 +282,11 @@ class _BreathCareCareCalendarState extends State<BreathCareCareCalendar>
         ),
         const Divider(),
         Text(
-          _dateLabel(_selected),
+          context.tr(_dateLabel(_selected)),
           style: Theme.of(context).textTheme.titleMedium,
         ),
         const SizedBox(height: 8),
-        if (active.isEmpty) const Text('Ngày này chưa có mốc chăm sóc.'),
+        if (active.isEmpty) Text(context.tr('Ngày này chưa có mốc chăm sóc.')),
         for (final item in active)
           Card(
             child: ListTile(
@@ -288,14 +295,14 @@ class _BreathCareCareCalendarState extends State<BreathCareCareCalendar>
                 [
                   item.formattedTime,
                   if (hasUnread(item))
-                    'Thông báo mới'
+                    context.tr('Thông báo mới')
                   else if (notificationFor(item) != null)
-                    'Đã gửi thông báo',
+                    context.tr('Đã gửi thông báo'),
                 ].join(' · '),
               ),
               onTap: _saving ? null : () => _edit(item),
               trailing: IconButton(
-                tooltip: 'Xóa mốc ${item.title}',
+                tooltip: context.tr('Xóa mốc ${item.title}'),
                 onPressed: _saving ? null : () => _remove(item),
                 icon: const Icon(Icons.delete_outline),
               ),
@@ -305,16 +312,16 @@ class _BreathCareCareCalendarState extends State<BreathCareCareCalendar>
         FilledButton.icon(
           onPressed: _saving ? null : () => _edit(),
           icon: const Icon(Icons.add),
-          label: const Text('Đánh dấu lịch'),
+          label: Text(context.tr('Đánh dấu lịch')),
         ),
         if (_notifications?.enabled == false)
           TextButton(
             onPressed: CareNotificationService.requestPermission,
-            child: const Text('Bật thông báo lịch hẹn'),
+            child: Text(context.tr('Bật thông báo lịch hẹn')),
           ),
         OutlinedButton(
           onPressed: widget.onOpenRecurringReminders,
-          child: const Text('Lịch nhắc hằng ngày'),
+          child: Text(context.tr('Lịch nhắc hằng ngày')),
         ),
       ],
     );
@@ -359,7 +366,7 @@ class _AppointmentEditorState extends State<_AppointmentEditor> {
       initialDate: _day.isBefore(today) || _day.isAfter(last) ? today : _day,
       firstDate: today,
       lastDate: last,
-      helpText: 'Chọn ngày tư vấn hoặc chăm sóc',
+      helpText: context.tr('Chọn ngày tư vấn hoặc chăm sóc'),
       confirmText: 'Chọn',
       cancelText: 'Hủy',
     );
@@ -370,7 +377,7 @@ class _AppointmentEditorState extends State<_AppointmentEditor> {
     final selected = await showTimePicker(
       context: context,
       initialTime: _time,
-      helpText: 'Chọn giờ nhắc',
+      helpText: context.tr('Chọn giờ nhắc'),
       confirmText: 'Chọn',
       cancelText: 'Hủy',
     );
@@ -396,7 +403,9 @@ class _AppointmentEditorState extends State<_AppointmentEditor> {
   @override
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
-    title: Text(widget.appointment == null ? 'Đánh dấu lịch' : 'Sửa lịch hẹn'),
+    title: Text(
+      context.tr(widget.appointment == null ? 'Đánh dấu lịch' : 'Sửa lịch hẹn'),
+    ),
     content: Form(
       key: _form,
       child: Column(
@@ -406,19 +415,19 @@ class _AppointmentEditorState extends State<_AppointmentEditor> {
           TextFormField(
             controller: _title,
             maxLength: 100,
-            decoration: const InputDecoration(
-              labelText: 'Tên lịch hẹn',
+            decoration: InputDecoration(
+              labelText: context.tr('Tên lịch hẹn'),
               counterText: '',
             ),
             validator: (value) => value == null || value.trim().isEmpty
-                ? 'Nhập tên lịch hẹn.'
+                ? context.tr('Nhập tên lịch hẹn.')
                 : null,
           ),
           const SizedBox(height: 12),
           OutlinedButton.icon(
             onPressed: _pickDate,
             icon: const Icon(Icons.calendar_today_outlined),
-            label: Text(_dateLabel(_day)),
+            label: Text(context.tr(_dateLabel(_day))),
           ),
           OutlinedButton.icon(
             onPressed: _pickTime,
@@ -429,7 +438,7 @@ class _AppointmentEditorState extends State<_AppointmentEditor> {
           ),
           if (_error != null)
             Text(
-              _error!,
+              context.tr(_error!),
               style: TextStyle(color: Theme.of(context).colorScheme.error),
             ),
         ],
@@ -438,9 +447,9 @@ class _AppointmentEditorState extends State<_AppointmentEditor> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Hủy'),
+        child: Text(context.tr('Hủy')),
       ),
-      FilledButton(onPressed: _save, child: const Text('Lưu lịch')),
+      FilledButton(onPressed: _save, child: Text(context.tr('Lưu lịch'))),
     ],
   );
 }

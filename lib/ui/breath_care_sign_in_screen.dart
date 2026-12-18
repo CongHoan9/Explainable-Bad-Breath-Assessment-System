@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/local_account_repository.dart';
 import 'breath_care_registration_screen.dart';
 import 'breath_care_welcome_screens.dart';
@@ -148,7 +149,9 @@ class _BreathCareSignInScreenState extends State<BreathCareSignInScreen> {
                               ),
                               validator: (value) =>
                                   AccountContact.parse(value ?? '') == null
-                                  ? 'Nhập số điện thoại hoặc email hợp lệ.'
+                                  ? context.tr(
+                                      'Nhập số điện thoại hoặc email hợp lệ.',
+                                    )
                                   : null,
                             ),
                             const SizedBox(height: 12),
@@ -167,9 +170,11 @@ class _BreathCareSignInScreenState extends State<BreathCareSignInScreen> {
                                     Icons.lock_outline,
                                   ).copyWith(
                                     suffixIcon: IconButton(
-                                      tooltip: _hidePassword
-                                          ? 'Hiện mật khẩu'
-                                          : 'Ẩn mật khẩu',
+                                      tooltip: context.tr(
+                                        _hidePassword
+                                            ? 'Hiện mật khẩu'
+                                            : 'Ẩn mật khẩu',
+                                      ),
                                       onPressed: _busy
                                           ? null
                                           : () => setState(
@@ -185,7 +190,7 @@ class _BreathCareSignInScreenState extends State<BreathCareSignInScreen> {
                                   ),
                               validator: (value) =>
                                   value == null || value.isEmpty
-                                  ? 'Nhập mật khẩu.'
+                                  ? context.tr('Nhập mật khẩu.')
                                   : null,
                             ),
                             if (_error case final error?) ...[
@@ -193,7 +198,7 @@ class _BreathCareSignInScreenState extends State<BreathCareSignInScreen> {
                               Semantics(
                                 liveRegion: true,
                                 child: Text(
-                                  error,
+                                  context.tr(error),
                                   style: const TextStyle(
                                     color: BreathCareColors.alertText,
                                     fontSize: 12,
@@ -211,14 +216,16 @@ class _BreathCareSignInScreenState extends State<BreathCareSignInScreen> {
                                 ),
                               ),
                               child: _busy
-                                  ? const SizedBox.square(
+                                  ? SizedBox.square(
                                       dimension: 20,
                                       child: CircularProgressIndicator(
                                         strokeWidth: 2,
-                                        semanticsLabel: 'Đang đăng nhập',
+                                        semanticsLabel: context.tr(
+                                          'Đang đăng nhập',
+                                        ),
                                       ),
                                     )
-                                  : const Text('Đăng nhập'),
+                                  : Text(context.tr('Đăng nhập')),
                             ),
                             const SizedBox(height: 10),
                             OutlinedButton.icon(
@@ -245,16 +252,16 @@ class _BreathCareSignInScreenState extends State<BreathCareSignInScreen> {
                                 fit: BoxFit.contain,
                                 excludeFromSemantics: true,
                               ),
-                              label: const Text(
-                                'Đăng nhập bằng Google',
+                              label: Text(
+                                context.tr('Đăng nhập bằng Google'),
                                 textAlign: TextAlign.center,
                               ),
                             ),
                             const SizedBox(height: 3),
                             TextButton(
                               onPressed: _busy ? null : _openRegistration,
-                              child: const Text(
-                                'Chưa có tài khoản? Đăng ký',
+                              child: Text(
+                                context.tr('Chưa có tài khoản? Đăng ký'),
                                 textAlign: TextAlign.center,
                               ),
                             ),
@@ -278,7 +285,7 @@ class _BreathCareSignInScreenState extends State<BreathCareSignInScreen> {
       borderSide: BorderSide(color: BreathCareColors.borderStrong),
     );
     return InputDecoration(
-      labelText: label,
+      labelText: context.tr(label),
       labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
       floatingLabelBehavior: FloatingLabelBehavior.always,
       prefixIcon: Icon(icon, color: BreathCareColors.primary),
@@ -331,8 +338,8 @@ class _SignInBanner extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 10),
-                const Text(
-                  'Chào mừng trở lại',
+                Text(
+                  context.tr('Chào mừng trở lại'),
                   style: TextStyle(
                     color: BreathCareColors.onPrimary,
                     fontSize: 24,
@@ -341,8 +348,8 @@ class _SignInBanner extends StatelessWidget {
                   ),
                 ),
                 const SizedBox(height: 7),
-                const Text(
-                  'Mở hồ sơ và lịch chăm sóc của bạn.',
+                Text(
+                  context.tr('Mở hồ sơ và lịch chăm sóc của bạn.'),
                   style: TextStyle(
                     color: BreathCareColors.primaryContainer,
                     fontSize: 12,

@@ -3,6 +3,7 @@ import 'dart:ui' as ui;
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/language.dart';
 import '../../model/questionnaire_models.dart';
 import '../../model/coating_coverage_display.dart';
 import '../theme/breath_care_theme.dart';
@@ -203,14 +204,14 @@ class _TongueAnalyzedCanvasOverlayState
   Widget _inkButton(BuildContext sheet, _Layer layer, StateSetter refresh) {
     final selected = _inks[layer] ?? layer.defaultInk!;
     return IconButton(
-      tooltip: layer.colorTitle,
+      tooltip: context.tr(layer.colorTitle),
       icon: _swatch(selected, layer.icon),
       onPressed: () async {
         final next = await showDialog<_Ink>(
           context: sheet,
           builder: (dialog) => AlertDialog(
             scrollable: true,
-            title: Text(layer.colorTitle),
+            title: Text(context.tr(layer.colorTitle)),
             content: Wrap(
               alignment: WrapAlignment.center,
               spacing: 6,
@@ -218,7 +219,7 @@ class _TongueAnalyzedCanvasOverlayState
               children: [
                 for (final ink in _Ink.values)
                   IconButton(
-                    tooltip: ink.label,
+                    tooltip: context.tr(ink.label),
                     isSelected: selected == ink,
                     icon: _swatch(ink, selected == ink ? Icons.check : null),
                     onPressed: () => Navigator.pop(dialog, ink),
@@ -228,11 +229,11 @@ class _TongueAnalyzedCanvasOverlayState
             actions: [
               TextButton(
                 onPressed: () => Navigator.pop(dialog, layer.defaultInk),
-                child: const Text('Mặc định'),
+                child: Text(context.tr('Mặc định')),
               ),
               TextButton(
                 onPressed: () => Navigator.pop(dialog),
-                child: const Text('Hủy'),
+                child: Text(context.tr('Hủy')),
               ),
             ],
           ),
@@ -279,9 +280,9 @@ class _TongueAnalyzedCanvasOverlayState
                 children: [
                   Row(
                     children: [
-                      const Expanded(
+                      Expanded(
                         child: Text(
-                          'Hiển thị ảnh lưỡi',
+                          context.tr('Hiển thị ảnh lưỡi'),
                           style: TextStyle(
                             fontSize: 18,
                             fontWeight: FontWeight.bold,
@@ -289,7 +290,7 @@ class _TongueAnalyzedCanvasOverlayState
                         ),
                       ),
                       IconButton(
-                        tooltip: 'Đóng cài đặt',
+                        tooltip: context.tr('Đóng cài đặt'),
                         onPressed: () => Navigator.pop(context),
                         icon: const Icon(Icons.close),
                       ),
@@ -299,8 +300,8 @@ class _TongueAnalyzedCanvasOverlayState
                   for (final layer in _Layer.values) ...[
                     if (layer == _Layer.outline) ...[
                       const Divider(),
-                      const Text(
-                        'Chạm vào ô màu để đổi màu từng đường vẽ.',
+                      Text(
+                        context.tr('Chạm vào ô màu để đổi màu từng đường vẽ.'),
                         style: TextStyle(fontSize: 13),
                       ),
                     ],
@@ -314,9 +315,9 @@ class _TongueAnalyzedCanvasOverlayState
                             secondary: layer.defaultInk == null
                                 ? Icon(layer.icon)
                                 : null,
-                            title: Text(layer.title),
+                            title: Text(context.tr(layer.title)),
                             subtitle: !_available(layer)
-                                ? const Text('Ảnh này chưa có dữ liệu')
+                                ? Text(context.tr('Ảnh này chưa có dữ liệu'))
                                 : null,
                             value:
                                 _available(layer) && !_hidden.contains(layer),
@@ -339,7 +340,7 @@ class _TongueAnalyzedCanvasOverlayState
                   TextButton.icon(
                     onPressed: _hidden.isEmpty ? null : () => change(const {}),
                     icon: const Icon(Icons.visibility_outlined),
-                    label: const Text('Hiện tất cả'),
+                    label: Text(context.tr('Hiện tất cả')),
                   ),
                 ],
               );
@@ -424,21 +425,23 @@ class _TongueAnalyzedCanvasOverlayState
                   child: RawImage(image: widget.overlay, fit: BoxFit.fill),
                 ),
               Semantics(
-                label: [
-                  if (showNames &&
-                      widget.modelOutput.regions.isEmpty &&
-                      widget.modelOutput.regionCentroids.isNotEmpty)
-                    'Hàng sau A, B, C. Hàng trước D, E, F.',
-                  for (final region in widget.modelOutput.regions)
-                    if (showNames || showPercent)
-                      [
-                        if (showNames) region.regionName,
-                        if (showPercent)
-                          CoatingCoverageDisplay.percent(
-                            region.coatingCoveragePercentage,
-                          ),
-                      ].join(' '),
-                ].join(', '),
+                label: context.tr(
+                  [
+                    if (showNames &&
+                        widget.modelOutput.regions.isEmpty &&
+                        widget.modelOutput.regionCentroids.isNotEmpty)
+                      'Hàng sau A, B, C. Hàng trước D, E, F.',
+                    for (final region in widget.modelOutput.regions)
+                      if (showNames || showPercent)
+                        [
+                          if (showNames) region.regionName,
+                          if (showPercent)
+                            CoatingCoverageDisplay.percent(
+                              region.coatingCoveragePercentage,
+                            ),
+                        ].join(' '),
+                  ].join(', '),
+                ),
                 child: CustomPaint(
                   painter: _TongueOverlayPainter(
                     photoRect: box,
@@ -510,10 +513,12 @@ class _TongueAnalyzedCanvasOverlayState
         children: [
           photo,
           if (widget.enableLayerSettings)
-            const Padding(
+            Padding(
               padding: EdgeInsets.fromLTRB(12, 8, 12, 0),
               child: Text(
-                'Chạm để xem toàn màn hình. Dùng hai ngón tay để thu phóng.',
+                context.tr(
+                  'Chạm để xem toàn màn hình. Dùng hai ngón tay để thu phóng.',
+                ),
                 textAlign: TextAlign.center,
                 style: TextStyle(fontSize: 12),
               ),
@@ -535,7 +540,10 @@ class _TongueAnalyzedCanvasOverlayState
                     children: [
                       Icon(Icons.circle, size: 10, color: Color(band.$1)),
                       const SizedBox(width: 5),
-                      Text(band.$2, style: const TextStyle(fontSize: 12)),
+                      Text(
+                        context.tr(band.$2),
+                        style: const TextStyle(fontSize: 12),
+                      ),
                     ],
                   ),
               ],
@@ -546,7 +554,9 @@ class _TongueAnalyzedCanvasOverlayState
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 12),
               child: Text(
-                'Độ phủ rêu ước tính ${coverage.toStringAsFixed(1)}%',
+                context.tr(
+                  'Độ phủ rêu ước tính ${coverage.toStringAsFixed(1)}%',
+                ),
                 style: const TextStyle(fontWeight: FontWeight.w600),
               ),
             ),

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/database/breath_care_database.dart';
 import '../data/database/care_schedule_repository.dart';
 import '../data/database/care_tracking_models.dart';
@@ -93,8 +94,8 @@ class _BreathCareHomeScreenState extends State<BreathCareHomeScreen> {
                   child: Column(
                     crossAxisAlignment: CrossAxisAlignment.stretch,
                     children: [
-                      const Text(
-                        'Bạn mới dùng BreathCare?',
+                      Text(
+                        context.tr('Bạn mới dùng BreathCare?'),
                         style: TextStyle(
                           fontSize: 14,
                           fontWeight: FontWeight.w700,
@@ -102,15 +103,15 @@ class _BreathCareHomeScreenState extends State<BreathCareHomeScreen> {
                         ),
                       ),
                       const SizedBox(height: 6),
-                      const Text(
-                        'Xem vị trí các nút và cách bắt đầu.',
+                      Text(
+                        context.tr('Xem vị trí các nút và cách bắt đầu.'),
                         style: TextStyle(fontSize: 12, height: 1.4),
                       ),
                       const SizedBox(height: 8),
                       OutlinedButton.icon(
                         onPressed: widget.onShowGuide,
                         icon: const Icon(Icons.touch_app_outlined),
-                        label: const Text('Xem hướng dẫn'),
+                        label: Text(context.tr('Xem hướng dẫn')),
                       ),
                     ],
                   ),
@@ -172,9 +173,9 @@ class _HomeDailyCareCard extends StatelessWidget {
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              const Expanded(
+              Expanded(
                 child: Text(
-                  'Việc chăm sóc hôm nay',
+                  context.tr('Việc chăm sóc hôm nay'),
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
@@ -190,7 +191,7 @@ class _HomeDailyCareCard extends StatelessWidget {
                   borderRadius: BorderRadius.circular(8),
                 ),
                 child: Text(
-                  'Chuỗi ${adherence.currentStreakDays} ngày',
+                  context.tr('Chuỗi ${adherence.currentStreakDays} ngày'),
                   style: const TextStyle(
                     fontSize: 10.5,
                     fontWeight: FontWeight.bold,
@@ -202,7 +203,9 @@ class _HomeDailyCareCard extends StatelessWidget {
           ),
           const SizedBox(height: 8),
           Text(
-            'Mục tiêu chải răng: $brushDurationLabel · Đã xong hôm nay: ${adherence.todayCompletedCount}/${adherence.todayTotalDailyReminders}',
+            context.tr(
+              'Mục tiêu chải răng: $brushDurationLabel · Đã xong hôm nay: ${adherence.todayCompletedCount}/${adherence.todayTotalDailyReminders}',
+            ),
             style: const TextStyle(
               fontSize: 11.5,
               color: BreathCareColors.textSecondary,
@@ -218,7 +221,7 @@ class _HomeDailyCareCard extends StatelessWidget {
                   child: InkWell(
                     onTap: onStartTimer,
                     borderRadius: BorderRadius.circular(10),
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.symmetric(
                         vertical: 9,
                         horizontal: 10,
@@ -234,7 +237,7 @@ class _HomeDailyCareCard extends StatelessWidget {
                           SizedBox(width: 5),
                           Flexible(
                             child: Text(
-                              'Bấm giờ chải răng',
+                              context.tr('Bấm giờ chải răng'),
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
@@ -257,7 +260,7 @@ class _HomeDailyCareCard extends StatelessWidget {
                   child: InkWell(
                     onTap: onManageReminders,
                     borderRadius: BorderRadius.circular(10),
-                    child: const Padding(
+                    child: Padding(
                       padding: EdgeInsets.symmetric(
                         vertical: 9,
                         horizontal: 10,
@@ -273,7 +276,7 @@ class _HomeDailyCareCard extends StatelessWidget {
                           SizedBox(width: 5),
                           Flexible(
                             child: Text(
-                              'Lịch nhắc nhở',
+                              context.tr('Lịch nhắc nhở'),
                               overflow: TextOverflow.ellipsis,
                               style: TextStyle(
                                 fontSize: 11.5,
@@ -337,7 +340,9 @@ class BreathCareTopBar extends StatelessWidget {
                 children: [
                   _TopIconButton(
                     key: menuGuideKey,
-                    tooltip: onBack == null ? 'Mở menu' : 'Quay lại',
+                    tooltip: context.tr(
+                      onBack == null ? 'Mở menu' : 'Quay lại',
+                    ),
                     icon: onBack == null ? Icons.menu : Icons.arrow_back,
                     onTap: onBack ?? onMenuClick,
                   ),
@@ -354,7 +359,7 @@ class BreathCareTopBar extends StatelessWidget {
                           ),
                         ),
                         Text(
-                          title,
+                          context.tr(title),
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 15,
@@ -367,7 +372,7 @@ class BreathCareTopBar extends StatelessWidget {
                   ),
                   if (onShowGuide != null) ...[
                     _TopIconButton(
-                      tooltip: 'Hướng dẫn sử dụng',
+                      tooltip: context.tr('Hướng dẫn sử dụng'),
                       icon: Icons.help_outline,
                       onTap: onShowGuide!,
                     ),
@@ -376,9 +381,11 @@ class BreathCareTopBar extends StatelessWidget {
                   if (onBack == null)
                     Badge(
                       isLabelVisible: unreadCount > 0,
-                      label: Text(unreadCount > 99 ? '99+' : '$unreadCount'),
+                      label: Text(
+                        context.tr(unreadCount > 99 ? '99+' : '$unreadCount'),
+                      ),
                       child: _TopIconButton(
-                        tooltip: 'Thông báo',
+                        tooltip: context.tr('Thông báo'),
                         icon: Icons.notifications_outlined,
                         onTap: onNotificationClick,
                       ),
@@ -409,7 +416,7 @@ class _TopIconButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) => IconButton(
-    tooltip: tooltip,
+    tooltip: context.tr(tooltip),
     onPressed: onTap,
     style: IconButton.styleFrom(
       foregroundColor: BreathCareColors.primaryDark,
@@ -464,8 +471,8 @@ class BreathCareHeroBanner extends StatelessWidget {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  const Text(
-                    'Tự tin hơn trong\ntừng lời nói.',
+                  Text(
+                    context.tr('Tự tin hơn trong\ntừng lời nói.'),
                     style: TextStyle(
                       color: Colors.white,
                       fontSize: 25,
@@ -475,8 +482,10 @@ class BreathCareHeroBanner extends StatelessWidget {
                     ),
                   ),
                   const SizedBox(height: 10),
-                  const Text(
-                    'Chụp ảnh lưỡi, trả lời vài câu hỏi và xem gợi ý chăm sóc.',
+                  Text(
+                    context.tr(
+                      'Chụp ảnh lưỡi, trả lời vài câu hỏi và xem gợi ý chăm sóc.',
+                    ),
                     style: TextStyle(
                       color: BreathCareColors.primaryContainer,
                       fontSize: 12,
@@ -497,12 +506,12 @@ class BreathCareHeroBanner extends StatelessWidget {
                           horizontal: 16,
                           vertical: 13,
                         ),
-                        child: const Row(
+                        child: Row(
                           mainAxisAlignment: MainAxisAlignment.spaceBetween,
                           children: [
                             Flexible(
                               child: Text(
-                                'Bắt đầu đánh giá',
+                                context.tr('Bắt đầu đánh giá'),
                                 style: TextStyle(
                                   color: BreathCareColors.onAccent,
                                   fontSize: 12.5,
@@ -548,12 +557,12 @@ class BreathCareProcessCard extends StatelessWidget {
       ),
       child: Column(
         children: [
-          const Row(
+          Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Expanded(
                 child: Text(
-                  'Cách đánh giá',
+                  context.tr('Cách đánh giá'),
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 13,
@@ -565,7 +574,7 @@ class BreathCareProcessCard extends StatelessWidget {
               SizedBox(width: 8),
               Flexible(
                 child: Text(
-                  '3 bước',
+                  context.tr('3 bước'),
                   overflow: TextOverflow.ellipsis,
                   style: TextStyle(
                     fontSize: 11,
@@ -657,7 +666,7 @@ class _StepItem extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  stepNumber,
+                  context.tr(stepNumber),
                   style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.bold,
@@ -668,7 +677,7 @@ class _StepItem extends StatelessWidget {
             ),
             const SizedBox(height: 8),
             Text(
-              label,
+              context.tr(label),
               style: const TextStyle(
                 fontSize: 11,
                 fontWeight: FontWeight.w500,
@@ -757,7 +766,7 @@ class _ShortcutTile extends StatelessWidget {
               const SizedBox(width: 8),
               Expanded(
                 child: Text(
-                  label,
+                  context.tr(label),
                   style: const TextStyle(
                     fontSize: 11.5,
                     fontWeight: FontWeight.w600,
@@ -807,11 +816,11 @@ class _ConsultationHero extends StatelessWidget {
               ),
               Padding(
                 padding: EdgeInsets.fromLTRB(16, 16, iconWidth + 12, 16),
-                child: const Column(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Tư vấn',
+                      context.tr('Tư vấn'),
                       style: TextStyle(
                         color: BreathCareColors.primaryDark,
                         fontSize: 18,
@@ -821,7 +830,7 @@ class _ConsultationHero extends StatelessWidget {
                     ),
                     SizedBox(height: 7),
                     Text(
-                      'Hỗ trợ qua tin nhắn.',
+                      context.tr('Hỗ trợ qua tin nhắn.'),
                       style: TextStyle(
                         color: BreathCareColors.textSecondary,
                         fontSize: 12,
@@ -834,7 +843,7 @@ class _ConsultationHero extends StatelessWidget {
                       children: [
                         Flexible(
                           child: Text(
-                            'Mở tư vấn',
+                            context.tr('Mở tư vấn'),
                             style: TextStyle(
                               color: BreathCareColors.primary,
                               fontSize: 12,
@@ -1002,7 +1011,7 @@ class _BottomNavItem extends StatelessWidget {
         ? BreathCareColors.primaryDark
         : BreathCareColors.textSecondary;
     return Tooltip(
-      message: label,
+      message: context.tr(label),
       child: Semantics(
         selected: isSelected,
         child: InkWell(
@@ -1026,7 +1035,7 @@ class _BottomNavItem extends StatelessWidget {
                 FittedBox(
                   fit: BoxFit.scaleDown,
                   child: Text(
-                    label,
+                    context.tr(label),
                     maxLines: 1,
                     style: TextStyle(
                       fontSize: 10,

@@ -5,8 +5,54 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobileapp/engine/vision/live_tongue_scan.dart';
 import 'package:mobileapp/engine/vision/tongue_model_adapters.dart';
 import 'package:mobileapp/engine/vision/vision_types.dart';
+import 'package:mobileapp/ui/breath_care_camera_screen.dart';
 
 void main() {
+  test(
+    'Camera starts white and only turns red after an unsuccessful search',
+    () {
+      CameraGuideSignal search(
+        int ms, {
+        bool initial = true,
+        bool candidate = false,
+      }) => CameraGuideSignal.fromScan(
+        LiveTongueStatus.searching,
+        hasCandidate: candidate,
+        elapsed: Duration(milliseconds: ms),
+        initial: initial,
+      );
+      expect(search(0).color, const Color(0xFFFFFFFF));
+      expect(search(1999), CameraGuideSignal.ready);
+      expect(search(2000).color, const Color(0xFFFF7373));
+      expect(search(500, initial: false), CameraGuideSignal.missing);
+      expect(search(220, candidate: true), CameraGuideSignal.unclear);
+      expect(search(2500, candidate: true), CameraGuideSignal.unclear);
+    },
+  );
+
+  test(
+    'Only steady and capture show green, all correction hints show yellow',
+    () {
+      for (final status in LiveTongueStatus.values) {
+        if (status == LiveTongueStatus.searching) continue;
+        final signal = CameraGuideSignal.fromScan(
+          status,
+          hasCandidate: true,
+          elapsed: Duration.zero,
+          initial: true,
+        );
+        final clear =
+            status == LiveTongueStatus.steady ||
+            status == LiveTongueStatus.capture;
+        expect(
+          signal.color,
+          Color(clear ? 0xFF4ADE80 : 0xFFFFD740),
+          reason: status.name,
+        );
+      }
+    },
+  );
+
   test('Auto capture waits for four stable boxes and rejects short or clipped tongues', () {
     final gate = LiveTongueGate();
     const guide = Rect.fromLTWH(60, 90, 180, 240);
@@ -26,8 +72,9 @@ void main() {
     expect(check(centered, 300), LiveTongueStatus.steady);
     expect(check(centered, 525), LiveTongueStatus.steady);
     expect(check(centered, 750), LiveTongueStatus.steady);
-    expect(gate.progress, closeTo(.5625, .001));
-    expect(check(centered, 1100), LiveTongueStatus.capture);
+    expect(gate.progress, closeTo(2 / 3, .001));
+    expect(check(centered, 799), LiveTongueStatus.steady);
+    expect(check(centered, 800), LiveTongueStatus.capture);
     expect(check(null, 1180), LiveTongueStatus.searching);
     expect(check(centered, 1210), LiveTongueStatus.steady);
     expect(
@@ -35,6 +82,26 @@ void main() {
       LiveTongueStatus.moving,
     );
     expect(check(centered, 2400), LiveTongueStatus.steady);
+  });
+
+  test('Stable scans target 500 ms even when a frame arrives late', () {
+    final gate = LiveTongueGate();
+    const guide = Rect.fromLTWH(60, 90, 180, 240);
+    const box = Rect.fromLTWH(100, 134, 100, 152);
+    LiveTongueStatus check(int ms) =>
+        gate.check(box, guide, .92, Duration(milliseconds: ms));
+    expect(check(0), LiveTongueStatus.steady);
+    expect(gate.nextStableScan.inMicroseconds, 166666);
+    expect(check(200), LiveTongueStatus.steady);
+    expect(gate.nextStableScan.inMilliseconds, 350);
+    expect(check(350), LiveTongueStatus.steady);
+    expect(gate.nextStableScan.inMilliseconds, 500);
+    expect(check(500), LiveTongueStatus.capture);
+    gate.reset();
+    expect(check(600), LiveTongueStatus.steady);
+    expect(check(850), LiveTongueStatus.steady);
+    expect(check(1100), LiveTongueStatus.steady);
+    expect(check(1133), LiveTongueStatus.capture);
   });
 
   test(

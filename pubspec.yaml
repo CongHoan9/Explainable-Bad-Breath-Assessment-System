@@ -1,13 +1,15 @@
 name: mobileapp
 description: "BreathCare AI - Ứng dụng di động hỗ trợ đánh giá nguy cơ và phân tích nguyên nhân hôi miệng (Multimodal AI + Fuzzy Knowledge Graph)"
 publish_to: 'none'
-version: 1.0.55+55
+version: 1.0.57+57
 
 environment:
   sdk: ^3.14.0
 
 dependencies:
   flutter:
+    sdk: flutter
+  flutter_localizations:
     sdk: flutter
   material_ui: ^1.1.0
   cupertino_icons: ^1.0.8
@@ -31,6 +33,8 @@ flutter:
   uses-material-design: true
 
   assets:
+    - lib/l10n/app_vi.arb
+    - lib/l10n/app_en.arb
     - assets/questionnaire_pack.json
     - assets/models/tongue_pipeline.json
     - assets/models/research/yolo11n_tongue_detector_v4.onnx

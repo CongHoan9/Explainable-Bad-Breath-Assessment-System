@@ -2,6 +2,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/database/care_schedule_repository.dart';
 import '../data/database/care_tracking_models.dart';
 import '../model/questionnaire_models.dart';
@@ -120,10 +121,12 @@ class _BreathCareResultScreenState extends State<BreathCareResultScreen> {
                         if (_selectedTab == 1 &&
                             widget.historyEntry &&
                             widget.capturedImage == null)
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.only(bottom: 14),
                             child: Text(
-                              'Lần đánh giá này chưa có ảnh phân tích được lưu.',
+                              context.tr(
+                                'Lần đánh giá này chưa có ảnh phân tích được lưu.',
+                              ),
                             ),
                           ),
                         if (_selectedTab == 1 &&
@@ -136,10 +139,12 @@ class _BreathCareResultScreenState extends State<BreathCareResultScreen> {
                                         .length ??
                                     0) !=
                                 4)
-                          const Padding(
+                          Padding(
                             padding: EdgeInsets.only(bottom: 12),
                             child: Text(
-                              'Ảnh cũ thiếu khung định hướng. Hãy đánh giá lại để xác nhận cuống và đầu lưỡi.',
+                              context.tr(
+                                'Ảnh cũ thiếu khung định hướng. Hãy đánh giá lại để xác nhận cuống và đầu lưỡi.',
+                              ),
                             ),
                           ),
                         if (_selectedTab == 0)
@@ -201,7 +206,7 @@ class _ResultTopBar extends StatelessWidget {
               child: Row(
                 children: [
                   IconButton.outlined(
-                    tooltip: 'Quay lại',
+                    tooltip: context.tr('Quay lại'),
                     onPressed: onBack,
                     color: BreathCareColors.primaryDark,
                     icon: const Icon(Icons.arrow_back, size: 18),
@@ -209,7 +214,7 @@ class _ResultTopBar extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: Text(
-                      title,
+                      context.tr(title),
                       style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.w700,
@@ -275,7 +280,7 @@ class _ResultTabHeader extends StatelessWidget {
                     ),
                     alignment: Alignment.center,
                     child: Text(
-                      tabTitles[index],
+                      context.tr(tabTitles[index]),
                       textAlign: TextAlign.center,
                       style: TextStyle(
                         fontSize: 11.5,
@@ -317,11 +322,13 @@ class _OverviewAndSeverityTab extends StatelessWidget {
           child: Column(
             children: [
               Text(
-                result.isFollowUp
-                    ? 'TIẾN TRIỂN TỰ ĐÁNH GIÁ'
-                    : result.usesWeightedQuestionnaire
-                    ? 'MỨC NGUY CƠ ƯỚC TÍNH'
-                    : 'MỨC ĐỘ HÔI MIỆNG ƯỚC TÍNH',
+                context.tr(
+                  result.isFollowUp
+                      ? 'TIẾN TRIỂN TỰ ĐÁNH GIÁ'
+                      : result.usesWeightedQuestionnaire
+                      ? 'MỨC NGUY CƠ ƯỚC TÍNH'
+                      : 'MỨC ĐỘ HÔI MIỆNG ƯỚC TÍNH',
+                ),
                 style: const TextStyle(
                   fontSize: 12,
                   fontWeight: FontWeight.bold,
@@ -354,7 +361,7 @@ class _OverviewAndSeverityTab extends StatelessWidget {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        result.severityTitle,
+                        context.tr(result.severityTitle),
                         style: TextStyle(
                           fontSize: 15,
                           fontWeight: FontWeight.bold,
@@ -375,7 +382,7 @@ class _OverviewAndSeverityTab extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(
                     Icons.auto_awesome,
@@ -385,7 +392,7 @@ class _OverviewAndSeverityTab extends StatelessWidget {
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Kết quả này có ý nghĩa gì?',
+                      context.tr('Kết quả này có ý nghĩa gì?'),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -397,11 +404,13 @@ class _OverviewAndSeverityTab extends StatelessWidget {
               ),
               const SizedBox(height: 10),
               Text(
-                [
-                  if (result.consultationIntro.isNotEmpty)
-                    result.consultationIntro,
-                  assessmentOverview(result),
-                ].join('\n\n'),
+                context.tr(
+                  [
+                    if (result.consultationIntro.isNotEmpty)
+                      result.consultationIntro,
+                    assessmentOverview(result),
+                  ].join('\n\n'),
+                ),
                 style: const TextStyle(
                   fontSize: 13,
                   color: BreathCareColors.textPrimary,
@@ -415,7 +424,7 @@ class _OverviewAndSeverityTab extends StatelessWidget {
                   color: BreathCareColors.background,
                   borderRadius: BorderRadius.circular(8),
                 ),
-                child: const Row(
+                child: Row(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Icon(
@@ -426,7 +435,9 @@ class _OverviewAndSeverityTab extends StatelessWidget {
                     SizedBox(width: 6),
                     Expanded(
                       child: Text(
-                        'Kết quả dựa trên ảnh và câu trả lời của bạn. Đây là thông tin tham khảo.',
+                        context.tr(
+                          'Kết quả dựa trên ảnh và câu trả lời của bạn. Đây là thông tin tham khảo.',
+                        ),
                         style: TextStyle(
                           fontSize: 11,
                           color: BreathCareColors.textSecondary,
@@ -448,8 +459,8 @@ class _OverviewAndSeverityTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Yếu tố nên chú ý',
+                Text(
+                  context.tr('Yếu tố nên chú ý'),
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -460,7 +471,9 @@ class _OverviewAndSeverityTab extends StatelessWidget {
                 for (var i = 0; i < result.causeAnalysis.length; i++) ...[
                   if (i > 0) const SizedBox(height: 14),
                   Text(
-                    assessmentDisplayText(result.causeAnalysis[i].causeName),
+                    context.tr(
+                      assessmentDisplayText(result.causeAnalysis[i].causeName),
+                    ),
                     style: const TextStyle(
                       fontSize: 13,
                       fontWeight: FontWeight.w600,
@@ -469,7 +482,11 @@ class _OverviewAndSeverityTab extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    assessmentDisplayText(result.causeAnalysis[i].description),
+                    context.tr(
+                      assessmentDisplayText(
+                        result.causeAnalysis[i].description,
+                      ),
+                    ),
                     style: const TextStyle(
                       fontSize: 12,
                       color: BreathCareColors.textSecondary,
@@ -487,7 +504,7 @@ class _OverviewAndSeverityTab extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(
                     Icons.volunteer_activism,
@@ -497,7 +514,7 @@ class _OverviewAndSeverityTab extends StatelessWidget {
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Gợi ý dành cho bạn',
+                      context.tr('Gợi ý dành cho bạn'),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -516,13 +533,15 @@ class _OverviewAndSeverityTab extends StatelessWidget {
                   ),
                 const Divider(),
                 Text(
-                  'Đánh giá lại sau ${result.nextRecheckDays} ngày',
+                  context.tr('Đánh giá lại sau ${result.nextRecheckDays} ngày'),
                   style: const TextStyle(fontWeight: FontWeight.w600),
                 ),
                 const SizedBox(height: 8),
               ],
               Text(
-                assessmentDisplayText(result.personalizedRecommendation),
+                context.tr(
+                  assessmentDisplayText(result.personalizedRecommendation),
+                ),
                 style: const TextStyle(
                   fontSize: 13,
                   color: BreathCareColors.textPrimary,
@@ -577,8 +596,8 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Màu rêu lưỡi (ước tính)',
+                Text(
+                  context.tr('Màu rêu lưỡi (ước tính)'),
                   style: TextStyle(
                     fontSize: 15,
                     fontWeight: FontWeight.w600,
@@ -587,7 +606,10 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 8),
                 Text(
-                  coatingColor.displayLabel,
+                  coatingColor.displayLabel
+                      .split(', ')
+                      .map(context.tr)
+                      .join(', '),
                   key: const ValueKey('coating-color-result'),
                   style: const TextStyle(
                     fontSize: 17,
@@ -597,11 +619,13 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
                 ),
                 const SizedBox(height: 6),
                 Text(
-                  coatingColor.status == CoatingColorStatus.estimated
-                      ? 'Ước tính màu trên toàn lưỡi. Kết quả đang thử nghiệm và có thể chưa chính xác.'
-                      : coatingColor.status == CoatingColorStatus.uncertain
-                      ? 'Ảnh chưa cho kết quả màu rõ. Bạn có thể chụp lại với ánh sáng đều.'
-                      : 'Chưa phân tích được màu trên ảnh này. Các kết quả khác vẫn được lưu.',
+                  context.tr(
+                    coatingColor.status == CoatingColorStatus.estimated
+                        ? 'Ước tính màu trên toàn lưỡi. Kết quả đang thử nghiệm và có thể chưa chính xác.'
+                        : coatingColor.status == CoatingColorStatus.uncertain
+                        ? 'Ảnh chưa cho kết quả màu rõ. Bạn có thể chụp lại với ánh sáng đều.'
+                        : 'Chưa phân tích được màu trên ảnh này. Các kết quả khác vẫn được lưu.',
+                  ),
                   style: const TextStyle(fontSize: 12, height: 1.5),
                 ),
               ],
@@ -616,9 +640,9 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Rêu lưỡi theo từng vùng',
+                      context.tr('Rêu lưỡi theo từng vùng'),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -640,7 +664,7 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
                         ),
                       ),
                       child: Text(
-                        'Toàn lưỡi ${totalCov.toStringAsFixed(1)}%',
+                        context.tr('Toàn lưỡi ${totalCov.toStringAsFixed(1)}%'),
                         style: const TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -662,10 +686,10 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
                 ),
                 child: Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       flex: 20,
                       child: Text(
-                        'Vùng trên lưỡi',
+                        context.tr('Vùng trên lưỡi'),
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -673,10 +697,10 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
                         ),
                       ),
                     ),
-                    const Expanded(
+                    Expanded(
                       flex: 13,
                       child: Text(
-                        'Độ phủ',
+                        context.tr('Độ phủ'),
                         textAlign: TextAlign.end,
                         style: TextStyle(
                           fontSize: 11,
@@ -711,7 +735,7 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
                       Expanded(
                         flex: 20,
                         child: Text(
-                          assessmentDisplayText(region.regionName),
+                          context.tr(assessmentDisplayText(region.regionName)),
                           style: const TextStyle(
                             fontSize: 13,
                             fontWeight: FontWeight.w600,
@@ -722,8 +746,10 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
                       Expanded(
                         flex: 13,
                         child: Text(
-                          CoatingCoverageDisplay.percent(
-                            region.coatingCoveragePercentage,
+                          context.tr(
+                            CoatingCoverageDisplay.percent(
+                              region.coatingCoveragePercentage,
+                            ),
                           ),
                           textAlign: TextAlign.end,
                           style: const TextStyle(
@@ -772,7 +798,7 @@ class _TongueHygieneGuideTabState extends State<_TongueHygieneGuideTab> {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
                   BreathCareIcon(
                     BreathCareIconType.tongueScraper,
@@ -782,7 +808,7 @@ class _TongueHygieneGuideTabState extends State<_TongueHygieneGuideTab> {
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Cách giảm buồn nôn khi chải lưỡi',
+                      context.tr('Cách giảm buồn nôn khi chải lưỡi'),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -811,7 +837,7 @@ class _TongueHygieneGuideTabState extends State<_TongueHygieneGuideTab> {
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        widget.guide.antiGagTechnique,
+                        context.tr(widget.guide.antiGagTechnique),
                         style: const TextStyle(
                           fontSize: 12,
                           color: BreathCareColors.accentDark,
@@ -849,7 +875,7 @@ class _TongueHygieneGuideTabState extends State<_TongueHygieneGuideTab> {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        widget.guide.stepGuide[idx],
+                        context.tr(widget.guide.stepGuide[idx]),
                         style: const TextStyle(
                           fontSize: 13,
                           color: BreathCareColors.textPrimary,
@@ -875,8 +901,8 @@ class _TongueHygieneGuideTabState extends State<_TongueHygieneGuideTab> {
                 spacing: 12,
                 runSpacing: 10,
                 children: [
-                  const Text(
-                    'Minh họa trước và sau khi chải',
+                  Text(
+                    context.tr('Minh họa trước và sau khi chải'),
                     style: TextStyle(
                       fontSize: 15,
                       fontWeight: FontWeight.w600,
@@ -901,9 +927,11 @@ class _TongueHygieneGuideTabState extends State<_TongueHygieneGuideTab> {
                         borderRadius: BorderRadius.circular(8),
                       ),
                       child: Text(
-                        _showAfterCleanComparison
-                            ? 'Sau khi chải'
-                            : 'Trước khi chải',
+                        context.tr(
+                          _showAfterCleanComparison
+                              ? 'Sau khi chải'
+                              : 'Trước khi chải',
+                        ),
                         style: TextStyle(
                           fontSize: 11,
                           fontWeight: FontWeight.bold,
@@ -934,9 +962,11 @@ class _TongueHygieneGuideTabState extends State<_TongueHygieneGuideTab> {
                         ),
                         const SizedBox(height: 8),
                         Text(
-                          _showAfterCleanComparison
-                              ? 'Ảnh minh họa sau khi chải lưỡi.'
-                              : 'Ảnh minh họa rêu ở gốc lưỡi trước khi chải.',
+                          context.tr(
+                            _showAfterCleanComparison
+                                ? 'Ảnh minh họa sau khi chải lưỡi.'
+                                : 'Ảnh minh họa rêu ở gốc lưỡi trước khi chải.',
+                          ),
                           textAlign: TextAlign.center,
                           style: const TextStyle(
                             fontSize: 13,
@@ -1006,7 +1036,7 @@ class _AnimatedTongueBrushingViewState
           return Column(
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Row(
+              Row(
                 children: [
                   BreathCareIcon(
                     BreathCareIconType.tongueScraper,
@@ -1019,7 +1049,7 @@ class _AnimatedTongueBrushingViewState
                       crossAxisAlignment: CrossAxisAlignment.start,
                       children: [
                         Text(
-                          'Xem cách cạo lưỡi',
+                          context.tr('Xem cách cạo lưỡi'),
                           style: TextStyle(
                             fontSize: 14.5,
                             fontWeight: FontWeight.bold,
@@ -1027,7 +1057,9 @@ class _AnimatedTongueBrushingViewState
                           ),
                         ),
                         Text(
-                          'Thao tác kéo nhẹ từ trong ra ngoài · Bắt đầu từng đợt từ trái sang phải',
+                          context.tr(
+                            'Thao tác kéo nhẹ từ trong ra ngoài · Bắt đầu từng đợt từ trái sang phải',
+                          ),
                           style: TextStyle(
                             fontSize: 11.5,
                             color: BreathCareColors.textSecondary,
@@ -1055,7 +1087,7 @@ class _AnimatedTongueBrushingViewState
                             isLeftHanded: widget.isLeftHanded,
                           ),
                         ),
-                        const Padding(
+                        Padding(
                           padding: EdgeInsets.symmetric(
                             horizontal: 12,
                             vertical: 8,
@@ -1064,7 +1096,7 @@ class _AnimatedTongueBrushingViewState
                             mainAxisAlignment: MainAxisAlignment.spaceBetween,
                             children: [
                               Text(
-                                'Cuống lưỡi · Bắt đầu chải từ đây',
+                                context.tr('Cuống lưỡi · Bắt đầu chải từ đây'),
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w500,
@@ -1072,7 +1104,9 @@ class _AnimatedTongueBrushingViewState
                                 ),
                               ),
                               Text(
-                                'Đầu lưỡi · Kéo bàn chải ra ngoài kết thúc đợt',
+                                context.tr(
+                                  'Đầu lưỡi · Kéo bàn chải ra ngoài kết thúc đợt',
+                                ),
                                 style: TextStyle(
                                   fontSize: 10.5,
                                   fontWeight: FontWeight.w500,
@@ -1108,7 +1142,7 @@ class _AnimatedTongueBrushingViewState
                     const SizedBox(width: 8),
                     Expanded(
                       child: Text(
-                        waveText,
+                        context.tr(waveText),
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.bold,
@@ -1126,11 +1160,11 @@ class _AnimatedTongueBrushingViewState
                   color: BreathCareColors.surfaceVariant,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Column(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      'Quy tắc chải sạch và êm ái:',
+                      context.tr('Quy tắc chải sạch và êm ái:'),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.bold,
@@ -1139,7 +1173,9 @@ class _AnimatedTongueBrushingViewState
                     ),
                     SizedBox(height: 6),
                     Text(
-                      '1. Lực chải nhẹ nhàng: Đặt bàn chải tiếp xúc êm trên bề mặt, tuyệt đối không ấn mạnh hay cạo rát gây tổn thương nhú lưỡi.',
+                      context.tr(
+                        '1. Lực chải nhẹ nhàng: Đặt bàn chải tiếp xúc êm trên bề mặt, tuyệt đối không ấn mạnh hay cạo rát gây tổn thương nhú lưỡi.',
+                      ),
                       style: TextStyle(
                         fontSize: 11.5,
                         color: BreathCareColors.textSecondary,
@@ -1148,7 +1184,9 @@ class _AnimatedTongueBrushingViewState
                     ),
                     SizedBox(height: 6),
                     Text(
-                      '2. Thao tác một chiều từ trong ra ngoài: Kéo đều từ cuống lưỡi ra trước đầu lưỡi, không chải giật ngược vào trong họng.',
+                      context.tr(
+                        '2. Thao tác một chiều từ trong ra ngoài: Kéo đều từ cuống lưỡi ra trước đầu lưỡi, không chải giật ngược vào trong họng.',
+                      ),
                       style: TextStyle(
                         fontSize: 11.5,
                         color: BreathCareColors.textSecondary,
@@ -1157,7 +1195,9 @@ class _AnimatedTongueBrushingViewState
                     ),
                     SizedBox(height: 6),
                     Text(
-                      '3. Thứ tự 3 đợt: Quét lần lượt dải bên trái, sau đó chuyển sang dải giữa, rồi kết thúc ở dải bên phải; mỗi đợt lặp lại 3 đến 4 lần.',
+                      context.tr(
+                        '3. Thứ tự 3 đợt: Quét lần lượt dải bên trái, sau đó chuyển sang dải giữa, rồi kết thúc ở dải bên phải; mỗi đợt lặp lại 3 đến 4 lần.',
+                      ),
                       style: TextStyle(
                         fontSize: 11.5,
                         color: BreathCareColors.textSecondary,
@@ -1166,7 +1206,7 @@ class _AnimatedTongueBrushingViewState
                     ),
                     SizedBox(height: 6),
                     Text(
-                      '4. Súc miệng nhẹ nhàng sau khi chải lưỡi.',
+                      context.tr('4. Súc miệng nhẹ nhàng sau khi chải lưỡi.'),
                       style: TextStyle(
                         fontSize: 11.5,
                         color: BreathCareColors.textSecondary,
@@ -1404,7 +1444,7 @@ class _ResultBottomFooter extends StatelessWidget {
                             borderRadius: BorderRadius.circular(12),
                             border: Border.all(color: BreathCareColors.border),
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
@@ -1415,7 +1455,7 @@ class _ResultBottomFooter extends StatelessWidget {
                               SizedBox(width: 6),
                               Flexible(
                                 child: Text(
-                                  'Đánh giá lại',
+                                  context.tr('Đánh giá lại'),
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 13.5,
@@ -1445,7 +1485,7 @@ class _ResultBottomFooter extends StatelessWidget {
                             horizontal: 16,
                             vertical: 12,
                           ),
-                          child: const Row(
+                          child: Row(
                             mainAxisAlignment: MainAxisAlignment.center,
                             children: [
                               Icon(
@@ -1456,7 +1496,7 @@ class _ResultBottomFooter extends StatelessWidget {
                               SizedBox(width: 8),
                               Flexible(
                                 child: Text(
-                                  'Liên hệ bác sĩ',
+                                  context.tr('Liên hệ bác sĩ'),
                                   textAlign: TextAlign.center,
                                   style: TextStyle(
                                     fontSize: 13.5,
@@ -1572,21 +1612,23 @@ class _WeightedConsultation extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                name == null ? 'Tư vấn sau đánh giá' : 'Chào $name',
+                name == null
+                    ? context.tr('Tư vấn sau đánh giá')
+                    : context.tr('Chào $name'),
                 style: title,
               ),
               if (occupation.isNotEmpty) Text(occupation),
               if (result.consultationIntro.isNotEmpty) ...[
                 const SizedBox(height: 8),
-                Text(result.consultationIntro),
+                Text(context.tr(result.consultationIntro)),
               ],
               const SizedBox(height: 12),
               if (total != null)
                 Text(
-                  '$total / 100 điểm',
+                  context.tr('$total / 100 điểm'),
                   style: Theme.of(context).textTheme.headlineMedium,
                 ),
-              Text(result.severityTitle, style: title),
+              Text(context.tr(result.severityTitle), style: title),
               const SizedBox(height: 12),
               for (final (label, score, maximum) in [
                 ('Ảnh lưỡi', result.imageRiskScore, 35),
@@ -1597,11 +1639,13 @@ class _WeightedConsultation extends StatelessWidget {
               ]) ...[
                 Row(
                   children: [
-                    Expanded(child: Text(label)),
+                    Expanded(child: Text(context.tr(label))),
                     Text(
-                      score == null
-                          ? 'Chưa có điểm'
-                          : '${_format(score)} / $maximum',
+                      context.tr(
+                        score == null
+                            ? 'Chưa có điểm'
+                            : '${_format(score)} / $maximum',
+                      ),
                     ),
                   ],
                 ),
@@ -1614,9 +1658,11 @@ class _WeightedConsultation extends StatelessWidget {
                 const SizedBox(height: 10),
               ],
               Text(
-                result.isFollowUp
-                    ? 'Kết quả theo dõi cho biết thay đổi so với lần đánh giá trước.'
-                    : 'Điểm sàng lọc mang tính tham khảo.',
+                context.tr(
+                  result.isFollowUp
+                      ? 'Kết quả theo dõi cho biết thay đổi so với lần đánh giá trước.'
+                      : 'Điểm sàng lọc mang tính tham khảo.',
+                ),
               ),
             ],
           ),
@@ -1627,15 +1673,17 @@ class _WeightedConsultation extends StatelessWidget {
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
               Text(
-                result.isFollowUp
-                    ? 'Thay đổi từ lần trước'
-                    : 'Yếu tố cần chú ý',
+                context.tr(
+                  result.isFollowUp
+                      ? 'Thay đổi từ lần trước'
+                      : 'Yếu tố cần chú ý',
+                ),
                 style: title,
               ),
               const SizedBox(height: 8),
-              Text(result.aiExplanation),
+              Text(context.tr(result.aiExplanation)),
               const SizedBox(height: 12),
-              Text('Việc nên làm', style: title),
+              Text(context.tr('Việc nên làm'), style: title),
               for (final step in result.treatmentAdviceSteps)
                 Padding(
                   padding: const EdgeInsets.only(top: 8),
@@ -1649,12 +1697,14 @@ class _WeightedConsultation extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              Text('Khám và theo dõi', style: title),
+              Text(context.tr('Khám và theo dõi'), style: title),
               const SizedBox(height: 8),
-              Text(result.personalizedRecommendation),
+              Text(context.tr(result.personalizedRecommendation)),
               const SizedBox(height: 8),
               Text(
-                'Đánh giá lại sau ${result.nextRecheckDays} ngày để so sánh kết quả.',
+                context.tr(
+                  'Đánh giá lại sau ${result.nextRecheckDays} ngày để so sánh kết quả.',
+                ),
               ),
               const SizedBox(height: 10),
               Wrap(
@@ -1663,12 +1713,12 @@ class _WeightedConsultation extends StatelessWidget {
                 children: [
                   OutlinedButton(
                     onPressed: onContactDoctor,
-                    child: const Text('Hướng dẫn đi khám'),
+                    child: Text(context.tr('Hướng dẫn đi khám')),
                   ),
                   if (onOpenCareSchedule != null)
                     TextButton(
                       onPressed: onOpenCareSchedule,
-                      child: const Text('Lịch chăm sóc'),
+                      child: Text(context.tr('Lịch chăm sóc')),
                     ),
                 ],
               ),
@@ -1747,9 +1797,9 @@ class _TreatmentConsultation extends StatelessWidget {
                     color: badgeColor,
                   ),
                   const SizedBox(width: 8),
-                  const Expanded(
+                  Expanded(
                     child: Text(
-                      'Bạn nên làm gì tiếp theo?',
+                      context.tr('Bạn nên làm gì tiếp theo?'),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.bold,
@@ -1783,7 +1833,7 @@ class _TreatmentConsultation extends StatelessWidget {
                         const SizedBox(width: 8),
                         Expanded(
                           child: Text(
-                            specialty.displayName,
+                            context.tr(specialty.displayName),
                             style: TextStyle(
                               fontSize: 14,
                               fontWeight: FontWeight.bold,
@@ -1795,7 +1845,11 @@ class _TreatmentConsultation extends StatelessWidget {
                     ),
                     const SizedBox(height: 6),
                     Text(
-                      assessmentDisplayText(result.personalizedRecommendation),
+                      context.tr(
+                        assessmentDisplayText(
+                          result.personalizedRecommendation,
+                        ),
+                      ),
                       style: const TextStyle(
                         fontSize: 12.5,
                         color: BreathCareColors.textPrimary,
@@ -1838,7 +1892,7 @@ class _TreatmentConsultation extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(
                     Icons.assignment_turned_in_outlined,
@@ -1848,7 +1902,7 @@ class _TreatmentConsultation extends StatelessWidget {
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Các bước chăm sóc',
+                      context.tr('Các bước chăm sóc'),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -1884,7 +1938,7 @@ class _TreatmentConsultation extends StatelessWidget {
                     const SizedBox(width: 10),
                     Expanded(
                       child: Text(
-                        assessmentDisplayText(steps[idx]),
+                        context.tr(assessmentDisplayText(steps[idx])),
                         style: const TextStyle(
                           fontSize: 13,
                           color: BreathCareColors.textPrimary,
@@ -1905,7 +1959,7 @@ class _TreatmentConsultation extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(
                     Icons.alarm_on,
@@ -1915,7 +1969,7 @@ class _TreatmentConsultation extends StatelessWidget {
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Lịch nhắc chăm sóc',
+                      context.tr('Lịch nhắc chăm sóc'),
                       style: TextStyle(
                         fontSize: 15,
                         fontWeight: FontWeight.w600,
@@ -1927,9 +1981,11 @@ class _TreatmentConsultation extends StatelessWidget {
               ),
               const SizedBox(height: 8),
               Text(
-                activeReminders.isEmpty
-                    ? 'Chưa có lịch nhắc đang bật. Bạn có thể đặt giờ nhắc chăm sóc.'
-                    : 'Bạn có ${activeReminders.length} lịch nhắc đang bật.',
+                context.tr(
+                  activeReminders.isEmpty
+                      ? 'Chưa có lịch nhắc đang bật. Bạn có thể đặt giờ nhắc chăm sóc.'
+                      : 'Bạn có ${activeReminders.length} lịch nhắc đang bật.',
+                ),
                 style: const TextStyle(
                   fontSize: 12,
                   color: BreathCareColors.textSecondary,
@@ -1963,7 +2019,9 @@ class _TreatmentConsultation extends StatelessWidget {
                             crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
                               Text(
-                                activeReminders[i].title,
+                                activeReminders[i].hasSystemTitle
+                                    ? context.tr(activeReminders[i].title)
+                                    : activeReminders[i].title,
                                 style: const TextStyle(
                                   fontSize: 12.5,
                                   fontWeight: FontWeight.w600,
@@ -1971,7 +2029,7 @@ class _TreatmentConsultation extends StatelessWidget {
                                 ),
                               ),
                               Text(
-                                activeReminders[i].scheduleSummary,
+                                context.tr(activeReminders[i].scheduleSummary),
                                 style: const TextStyle(
                                   fontSize: 11,
                                   color: BreathCareColors.textSecondary,
@@ -2003,8 +2061,8 @@ class _TreatmentConsultation extends StatelessWidget {
                       ),
                     ),
                     alignment: Alignment.center,
-                    child: const Text(
-                      'Mở trang chăm sóc',
+                    child: Text(
+                      context.tr('Mở trang chăm sóc'),
                       style: TextStyle(
                         fontSize: 12.5,
                         fontWeight: FontWeight.bold,
@@ -2024,7 +2082,7 @@ class _TreatmentConsultation extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Row(
+              Row(
                 children: [
                   Icon(
                     Icons.verified_user_outlined,
@@ -2034,7 +2092,7 @@ class _TreatmentConsultation extends StatelessWidget {
                   SizedBox(width: 8),
                   Expanded(
                     child: Text(
-                      'Thông tin liên hệ',
+                      context.tr('Thông tin liên hệ'),
                       style: TextStyle(
                         fontSize: 14.5,
                         fontWeight: FontWeight.w600,
@@ -2051,11 +2109,13 @@ class _TreatmentConsultation extends StatelessWidget {
                   color: BreathCareColors.surfaceVariant,
                   borderRadius: BorderRadius.circular(10),
                 ),
-                child: const Column(
+                child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     Text(
-                      '• Răng – Hàm – Mặt: Bệnh viện Đại học Phenikaa và Phòng khám chuyên khoa Răng Hàm Mặt.',
+                      context.tr(
+                        '• Răng – Hàm – Mặt: Bệnh viện Đại học Phenikaa và Phòng khám chuyên khoa Răng Hàm Mặt.',
+                      ),
                       style: TextStyle(
                         fontSize: 12,
                         color: BreathCareColors.textPrimary,
@@ -2064,7 +2124,9 @@ class _TreatmentConsultation extends StatelessWidget {
                     ),
                     SizedBox(height: 4),
                     Text(
-                      '• Thông tin về các chuyên khoa khác có trong mục gợi ý ở trên.',
+                      context.tr(
+                        '• Thông tin về các chuyên khoa khác có trong mục gợi ý ở trên.',
+                      ),
                       style: TextStyle(
                         fontSize: 12,
                         color: BreathCareColors.textPrimary,
@@ -2073,7 +2135,9 @@ class _TreatmentConsultation extends StatelessWidget {
                     ),
                     SizedBox(height: 6),
                     Text(
-                      'Hãy trao đổi với nha sĩ hoặc bác sĩ nếu bạn còn lo lắng về hơi thở.',
+                      context.tr(
+                        'Hãy trao đổi với nha sĩ hoặc bác sĩ nếu bạn còn lo lắng về hơi thở.',
+                      ),
                       style: TextStyle(
                         fontSize: 11,
                         color: BreathCareColors.textSecondary,
@@ -2093,8 +2157,8 @@ class _TreatmentConsultation extends StatelessWidget {
                     size: 16,
                     color: BreathCareColors.primaryDark,
                   ),
-                  label: const Text(
-                    'Xem thông tin liên hệ bác sĩ',
+                  label: Text(
+                    context.tr('Xem thông tin liên hệ bác sĩ'),
                     style: TextStyle(
                       fontSize: 12.5,
                       fontWeight: FontWeight.bold,
@@ -2130,7 +2194,7 @@ class _ConsultMetricChip extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            label,
+            context.tr(label),
             style: const TextStyle(
               fontSize: 10.5,
               color: BreathCareColors.textMuted,
@@ -2138,7 +2202,7 @@ class _ConsultMetricChip extends StatelessWidget {
           ),
           const SizedBox(height: 2),
           Text(
-            value,
+            context.tr(value),
             style: const TextStyle(
               fontSize: 13,
               fontWeight: FontWeight.bold,

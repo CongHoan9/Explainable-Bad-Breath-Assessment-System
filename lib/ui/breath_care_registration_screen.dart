@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/local_account_repository.dart';
 import 'theme/breath_care_theme.dart';
 
@@ -122,14 +123,14 @@ class _BreathCareRegistrationScreenState
       autocorrect: !password && inputType != TextInputType.emailAddress,
       enableSuggestions: !password,
       decoration: InputDecoration(
-        labelText: label,
+        labelText: context.tr(label),
         border: const OutlineInputBorder(),
         counterText: '',
       ),
       validator:
           validate ??
           (value) => (value?.trim().isEmpty ?? true)
-              ? 'Thông tin này là bắt buộc.'
+              ? context.tr('Thông tin này là bắt buộc.')
               : null,
       onChanged: (_) {
         if (_error != null) setState(() => _error = null);
@@ -161,7 +162,7 @@ class _BreathCareRegistrationScreenState
         validate: (value) {
           final age = int.tryParse(value?.trim() ?? '');
           return age == null || age < 1 || age > 120
-              ? 'Nhập tuổi từ 1 đến 120.'
+              ? context.tr('Nhập tuổi từ 1 đến 120.')
               : null;
         },
       ),
@@ -180,13 +181,13 @@ class _BreathCareRegistrationScreenState
       ),
     ],
     2 => [
-      const Text('Chọn số điện thoại hoặc email để đăng nhập.'),
+      Text(context.tr('Chọn số điện thoại hoặc email để đăng nhập.')),
       Wrap(
         spacing: 8,
         runSpacing: 8,
         children: [
           ChoiceChip(
-            label: const Text('Số điện thoại'),
+            label: Text(context.tr('Số điện thoại')),
             selected: !_useEmail,
             onSelected: (_) => setState(() => _useEmail = false),
           ),
@@ -199,15 +200,15 @@ class _BreathCareRegistrationScreenState
       ),
       _field(
         _contact,
-        _useEmail ? 'Địa chỉ email' : 'Nhập số điện thoại',
+        _useEmail ? 'Địa chỉ email' : context.tr('Nhập số điện thoại'),
         inputType: _useEmail ? TextInputType.emailAddress : TextInputType.phone,
         length: _useEmail ? 254 : 24,
         validate: (value) {
           final contact = AccountContact.parse(value ?? '');
           return contact == null || contact.isEmail != _useEmail
               ? (_useEmail
-                    ? 'Nhập email hợp lệ.'
-                    : 'Nhập số điện thoại hợp lệ.')
+                    ? context.tr('Nhập email hợp lệ.')
+                    : context.tr('Nhập số điện thoại hợp lệ.'))
               : null;
         },
       ),
@@ -215,11 +216,12 @@ class _BreathCareRegistrationScreenState
     _ => [
       _field(
         _password,
-        'Nhập mật khẩu',
+        context.tr('Nhập mật khẩu'),
         password: true,
         length: 256,
-        validate: (value) =>
-            (value?.length ?? 0) < 8 ? 'Nhập ít nhất 8 ký tự.' : null,
+        validate: (value) => (value?.length ?? 0) < 8
+            ? context.tr('Nhập ít nhất 8 ký tự.')
+            : null,
       ),
       _field(
         _confirmation,
@@ -227,12 +229,12 @@ class _BreathCareRegistrationScreenState
         password: true,
         length: 256,
         validate: (value) => value != _password.text
-            ? 'Mật khẩu xác nhận chưa trùng khớp.'
+            ? context.tr('Mật khẩu xác nhận chưa trùng khớp.')
             : null,
       ),
       CheckboxListTile(
         contentPadding: EdgeInsets.zero,
-        title: const Text('Hiện mật khẩu'),
+        title: Text(context.tr('Hiện mật khẩu')),
         value: _showPasswords,
         onChanged: _busy
             ? null
@@ -250,11 +252,11 @@ class _BreathCareRegistrationScreenState
     child: Scaffold(
       appBar: AppBar(
         leading: IconButton(
-          tooltip: 'Quay lại',
+          tooltip: context.tr('Quay lại'),
           onPressed: _busy ? null : _back,
           icon: const Icon(Icons.arrow_back),
         ),
-        title: const Text('Tạo tài khoản'),
+        title: Text(context.tr('Tạo tài khoản')),
       ),
       body: SafeArea(
         child: Center(
@@ -268,10 +270,10 @@ class _BreathCareRegistrationScreenState
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.stretch,
                   children: [
-                    Text('Bước ${_step + 1}/${_headings.length}'),
+                    Text(context.tr('Bước ${_step + 1}/${_headings.length}')),
                     const SizedBox(height: 6),
                     Text(
-                      _headings[_step],
+                      context.tr(_headings[_step]),
                       style: Theme.of(context).textTheme.titleLarge,
                     ),
                     const SizedBox(height: 20),
@@ -283,7 +285,7 @@ class _BreathCareRegistrationScreenState
                       Semantics(
                         liveRegion: true,
                         child: Text(
-                          error,
+                          context.tr(error),
                           style: const TextStyle(
                             color: BreathCareColors.alertText,
                           ),
@@ -293,11 +295,13 @@ class _BreathCareRegistrationScreenState
                     FilledButton(
                       onPressed: _busy ? null : _continue,
                       child: Text(
-                        _busy
-                            ? 'Đang tạo tài khoản…'
-                            : _step == _headings.length - 1
-                            ? 'Đăng ký'
-                            : 'Tiếp tục',
+                        context.tr(
+                          _busy
+                              ? 'Đang tạo tài khoản…'
+                              : _step == _headings.length - 1
+                              ? 'Đăng ký'
+                              : 'Tiếp tục',
+                        ),
                       ),
                     ),
                   ],

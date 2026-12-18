@@ -1,3 +1,5 @@
+import 'dart:async';
+
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
@@ -7,6 +9,7 @@ import 'data/care_notification_service.dart';
 import 'data/local_account_repository.dart';
 import 'data/picked_photo_cache.dart';
 import 'engine/ai_interfaces.dart';
+import 'l10n/language.dart';
 import 'engine/vision/onnx_tongue_post_capture_evaluator.dart';
 import 'ui/breath_care_app_navigation.dart';
 import 'ui/breath_care_settings_screen.dart';
@@ -85,6 +88,10 @@ class BreathCareApp extends StatefulWidget {
 class _BreathCareAppState extends State<BreathCareApp> {
   static const _preferences = FlutterSecureStorage();
   static const _textSizeKey = 'breathcare.text_size';
+  static const _languageKey = 'breathcare.language';
+  AppLanguage _language = AppLanguage.system;
+  bool _chooseLanguage = false;
+  Future<void> _savingLanguage = Future.value();
   static const _onboardingKey = 'breathcare.onboarding_completed.v1';
 
   LocalAccount? _account;
@@ -111,6 +118,11 @@ class _BreathCareAppState extends State<BreathCareApp> {
     try {
       final account = await widget.accountRepository.restoreSession();
       final textSize = await _restoreTextSize();
+      final language = await _restoreLanguage();
+      // Đồng bộ Android độc lập để không chặn khôi phục phiên đăng nhập.
+      unawaited(
+        CareNotificationService.setLanguage(language ?? AppLanguage.system),
+      );
       final onboardingStatus = await _readOnboardingStatus();
       await widget.openWorkspace(account);
       if (account != null) {
@@ -121,6 +133,9 @@ class _BreathCareAppState extends State<BreathCareApp> {
         setState(() {
           _account = account;
           _textSize = textSize;
+          _language = language ?? AppLanguage.system;
+          _chooseLanguage =
+              language == null && account == null && onboardingStatus == null;
           _showOnboarding = account == null && onboardingStatus == null;
           _showAuthWelcome = account == null && onboardingStatus == 'auth';
         });
@@ -185,6 +200,30 @@ class _BreathCareAppState extends State<BreathCareApp> {
     } catch (_) {
       if (mounted) setState(() => _restoreFailed = true);
     }
+  }
+
+  Future<AppLanguage?> _restoreLanguage() async {
+    try {
+      final value = await _preferences.read(key: _languageKey);
+      return AppLanguage.values.where((item) => item.name == value).firstOrNull;
+    } on Exception {
+      return null;
+    }
+  }
+
+  void _changeLanguage(AppLanguage language) {
+    setState(() {
+      _language = language;
+      _chooseLanguage = false;
+    });
+    unawaited(CareNotificationService.setLanguage(language));
+    _savingLanguage = _savingLanguage.then((_) async {
+      try {
+        await _preferences.write(key: _languageKey, value: language.name);
+      } on Exception catch (error) {
+        debugPrint('Could not save language: $error');
+      }
+    });
   }
 
   Future<double> _restoreTextSize() async {
@@ -262,20 +301,31 @@ class _BreathCareAppState extends State<BreathCareApp> {
 
   @override
   Widget build(BuildContext context) {
-    return MaterialApp(
-      title: 'BreathCare AI',
-      debugShowCheckedModeBanner: false,
-      theme: BreathCareTheme.lightTheme,
-      builder: (context, child) {
-        final media = MediaQuery.of(context);
-        return MediaQuery(
-          data: media.copyWith(
-            textScaler: _BreathCareTextScaler(media.textScaler, _textSize),
-          ),
-          child: child!,
-        );
-      },
-      home: _buildHome(),
+    return LanguageScope(
+      value: _language,
+      onChanged: _changeLanguage,
+      child: MaterialApp(
+        locale: _language.locale,
+        supportedLocales: const [Locale('vi'), Locale('en')],
+        localeListResolutionCallback: resolveLanguage,
+        localizationsDelegates: const [
+          AppStrings.delegate,
+          ...GlobalMaterialLocalizations.delegates,
+        ],
+        title: 'BreathCare AI',
+        debugShowCheckedModeBanner: false,
+        theme: BreathCareTheme.lightTheme,
+        builder: (context, child) {
+          final media = MediaQuery.of(context);
+          return MediaQuery(
+            data: media.copyWith(
+              textScaler: _BreathCareTextScaler(media.textScaler, _textSize),
+            ),
+            child: child!,
+          );
+        },
+        home: _buildHome(),
+      ),
     );
   }
 
@@ -287,6 +337,7 @@ class _BreathCareAppState extends State<BreathCareApp> {
     if (_restoreFailed) {
       return BreathCareSplashScreen(onRetry: _restoreSession);
     }
+    if (_chooseLanguage) return const LanguageWelcome();
     if (_showOnboarding) {
       return Builder(
         builder: (context) => BreathCareOnboardingScreen(

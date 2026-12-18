@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/weighted_questionnaire.dart';
 import '../model/questionnaire_models.dart';
 import 'components/screen_entrance.dart';
@@ -213,16 +214,16 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
                 child: Row(
                   children: [
                     IconButton(
-                      tooltip: 'Quay lại',
+                      tooltip: context.tr('Quay lại'),
                       onPressed: () => _openQuestion(safeIndex),
                       icon: const Icon(
                         Icons.arrow_back,
                         color: BreathCareColors.primary,
                       ),
                     ),
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Bảng tổng hợp câu trả lời',
+                        context.tr('Bảng tổng hợp câu trả lời'),
                         style: TextStyle(
                           fontSize: 17,
                           fontWeight: FontWeight.w600,
@@ -351,21 +352,23 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
                     const SizedBox(width: 8),
                     Flexible(
                       child: Text(
-                        widget.isAnalyzingCoating
-                            ? 'Đang phân tích rêu lưỡi…'
-                            : widget.retakePhotoReason ??
-                                  'Chưa phân tích được rêu lưỡi.',
+                        context.tr(
+                          widget.isAnalyzingCoating
+                              ? 'Đang phân tích rêu lưỡi…'
+                              : widget.retakePhotoReason ??
+                                    'Chưa phân tích được rêu lưỡi.',
+                        ),
                       ),
                     ),
                     if (widget.retakePhotoReason != null)
                       TextButton(
                         onPressed: widget.onRetakePhoto,
-                        child: const Text('Chụp lại'),
+                        child: Text(context.tr('Chụp lại')),
                       )
                     else if (widget.onRetryCoating != null)
                       TextButton(
                         onPressed: widget.onRetryCoating,
-                        child: const Text('Thử lại'),
+                        child: Text(context.tr('Thử lại')),
                       ),
                   ],
                 ),
@@ -442,7 +445,7 @@ class _QuizTopBar extends StatelessWidget {
                       Row(
                         children: [
                           IconButton(
-                            tooltip: 'Quay lại',
+                            tooltip: context.tr('Quay lại'),
                             onPressed: onBack,
                             icon: const Icon(
                               Icons.arrow_back,
@@ -456,7 +459,7 @@ class _QuizTopBar extends StatelessWidget {
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    formTitle,
+                                    context.tr(formTitle),
                                     style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.bold,
@@ -468,7 +471,9 @@ class _QuizTopBar extends StatelessWidget {
                                 FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    'Câu hỏi ${questionIndex + 1} / $totalQuestions',
+                                    context.tr(
+                                      'Câu hỏi ${questionIndex + 1} / $totalQuestions',
+                                    ),
                                     style: const TextStyle(
                                       fontSize: 15,
                                       fontWeight: FontWeight.w600,
@@ -572,7 +577,7 @@ class _StatusLegendDot extends StatelessWidget {
         const SizedBox(width: 5),
         Flexible(
           child: Text(
-            label,
+            context.tr(label),
             style: const TextStyle(
               fontSize: 11,
               fontWeight: FontWeight.w500,
@@ -686,7 +691,7 @@ class _SummaryHeaderChip extends StatelessWidget {
               ),
               const SizedBox(width: 4),
               Text(
-                'Tổng hợp',
+                context.tr('Tổng hợp'),
                 style: TextStyle(
                   fontSize: 11.5,
                   fontWeight: FontWeight.bold,
@@ -719,9 +724,11 @@ class _QuizSummaryGrid extends StatelessWidget {
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
         Text(
-          missing == 0
-              ? 'Đã trả lời đủ $answeredCount/${answered.length} câu'
-              : 'Còn $missing câu chưa hoàn tất',
+          context.tr(
+            missing == 0
+                ? 'Đã trả lời đủ $answeredCount/${answered.length} câu'
+                : 'Còn $missing câu chưa hoàn tất',
+          ),
           style: const TextStyle(
             color: BreathCareColors.textPrimary,
             fontSize: 17,
@@ -770,8 +777,8 @@ class _QuizSummaryGrid extends StatelessWidget {
           },
         ),
         const SizedBox(height: 14),
-        const Text(
-          'Chạm vào số câu để xem hoặc sửa câu trả lời.',
+        Text(
+          context.tr('Chạm vào số câu để xem hoặc sửa câu trả lời.'),
           style: TextStyle(fontSize: 13, color: BreathCareColors.textSecondary),
         ),
       ],
@@ -795,7 +802,9 @@ class _SummaryTile extends StatelessWidget {
     final ink = done ? Colors.white : BreathCareColors.accentDark;
     return Semantics(
       button: true,
-      label: 'Câu $number, ${done ? "đã trả lời" : "chưa hoàn tất"}',
+      label: context.tr(
+        'Câu $number, ${done ? "đã trả lời" : "chưa hoàn tất"}',
+      ),
       excludeSemantics: true,
       onTap: onTap,
       child: Material(
@@ -883,8 +892,8 @@ class _ProcessSectionHeader extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                const Text(
-                  'Chủ đề',
+                Text(
+                  context.tr('Chủ đề'),
                   style: TextStyle(
                     fontSize: 11,
                     color: BreathCareColors.primaryDark,
@@ -892,7 +901,7 @@ class _ProcessSectionHeader extends StatelessWidget {
                   ),
                 ),
                 Text(
-                  section.title,
+                  context.tr(section.title),
                   style: const TextStyle(
                     fontSize: 13,
                     fontWeight: FontWeight.w600,
@@ -936,7 +945,7 @@ class _QuestionCard extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            question.cauhoi,
+            context.tr(question.cauhoi),
             style: const TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
@@ -946,7 +955,7 @@ class _QuestionCard extends StatelessWidget {
           ),
           const SizedBox(height: 4),
           Text(
-            question.selectionNoticeText,
+            context.tr(question.selectionNoticeText),
             style: const TextStyle(
               fontSize: 12,
               fontWeight: FontWeight.normal,
@@ -976,7 +985,9 @@ class _QuestionCard extends StatelessWidget {
                   onChanged: (value) =>
                       onDetailChanged(question.luachon[i].id, value),
                   decoration: InputDecoration(
-                    hintText: question.luachon[i].detailPlaceholder,
+                    hintText: context.trOptional(
+                      question.luachon[i].detailPlaceholder,
+                    ),
                     hintStyle: const TextStyle(fontSize: 13),
                     contentPadding: const EdgeInsets.symmetric(
                       horizontal: 12,
@@ -1071,7 +1082,7 @@ class _QuizOptionItem extends StatelessWidget {
               const SizedBox(width: 12),
               Expanded(
                 child: Text(
-                  option.noidung,
+                  context.tr(option.noidung),
                   style: TextStyle(
                     fontSize: 14,
                     fontWeight: isSelected
@@ -1114,7 +1125,7 @@ class _SelectionWarningBanner extends StatelessWidget {
           const SizedBox(width: 8),
           Expanded(
             child: Text(
-              message,
+              context.tr(message),
               style: const TextStyle(
                 fontSize: 12,
                 color: BreathCareColors.alertText,
@@ -1204,7 +1215,7 @@ class _QuizBottomActions extends StatelessWidget {
                             child: FittedBox(
                               fit: BoxFit.scaleDown,
                               child: Text(
-                                'Câu trước',
+                                context.tr('Câu trước'),
                                 style: TextStyle(
                                   fontSize: 14,
                                   fontWeight: FontWeight.w500,
@@ -1246,7 +1257,7 @@ class _QuizBottomActions extends StatelessWidget {
                                 child: FittedBox(
                                   fit: BoxFit.scaleDown,
                                   child: Text(
-                                    primaryLabel,
+                                    context.tr(primaryLabel),
                                     textAlign: TextAlign.center,
                                     style: TextStyle(
                                       fontSize: 14,

@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/language.dart';
 import '../theme/breath_care_theme.dart';
 
 class GuidedTourStep {
@@ -54,7 +55,7 @@ class GuidedTourOverlay extends StatelessWidget {
       scopesRoute: true,
       explicitChildNodes: true,
       namesRoute: true,
-      label: 'Hướng dẫn sử dụng',
+      label: context.tr('Hướng dẫn sử dụng'),
       child: LayoutBuilder(
         builder: (context, constraints) {
           final viewport = Offset.zero & constraints.biggest;
@@ -119,7 +120,7 @@ class GuidedTourOverlay extends StatelessWidget {
                   rect: hole,
                   child: Semantics(
                     button: true,
-                    label: 'Tiếp tục hướng dẫn: ${step.title}',
+                    label: context.tr('Tiếp tục hướng dẫn: ${step.title}'),
                     child: GestureDetector(
                       key: const ValueKey('guide-highlight'),
                       behavior: HitTestBehavior.opaque,
@@ -157,7 +158,7 @@ class GuidedTourOverlay extends StatelessWidget {
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
                                   Text(
-                                    'Bước ${index + 1}/$total',
+                                    context.tr('Bước ${index + 1}/$total'),
                                     style: const TextStyle(
                                       fontSize: 11,
                                       fontWeight: FontWeight.w600,
@@ -169,7 +170,7 @@ class GuidedTourOverlay extends StatelessWidget {
                                     liveRegion: true,
                                     header: true,
                                     child: Text(
-                                      step.title,
+                                      context.tr(step.title),
                                       key: const ValueKey('guide-step-title'),
                                       style: const TextStyle(
                                         fontSize: 15,
@@ -180,7 +181,7 @@ class GuidedTourOverlay extends StatelessWidget {
                                   ),
                                   const SizedBox(height: 8),
                                   Text(
-                                    step.description,
+                                    context.tr(step.description),
                                     style: const TextStyle(
                                       fontSize: 13,
                                       height: 1.45,
@@ -196,13 +197,13 @@ class GuidedTourOverlay extends StatelessWidget {
                             children: [
                               IconButton.outlined(
                                 onPressed: onClose,
-                                tooltip: 'Bỏ qua hướng dẫn',
+                                tooltip: context.tr('Bỏ qua hướng dẫn'),
                                 icon: const Icon(Icons.close),
                               ),
                               const SizedBox(width: 8),
                               if (onPrevious != null) ...[
                                 IconButton.outlined(
-                                  tooltip: 'Bước trước',
+                                  tooltip: context.tr('Bước trước'),
                                   onPressed: onPrevious,
                                   icon: const Icon(Icons.chevron_left),
                                 ),
@@ -219,7 +220,9 @@ class GuidedTourOverlay extends StatelessWidget {
                                   ),
                                   onPressed: hole == null ? null : onNext,
                                   child: Text(
-                                    index == total - 1 ? 'Xong' : 'Tiếp',
+                                    context.tr(
+                                      index == total - 1 ? 'Xong' : 'Tiếp',
+                                    ),
                                   ),
                                 ),
                               ),

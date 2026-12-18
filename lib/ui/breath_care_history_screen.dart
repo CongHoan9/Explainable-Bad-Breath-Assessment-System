@@ -3,6 +3,7 @@ import 'dart:typed_data';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/database/breath_care_database.dart';
 import '../data/history/assessment_history_models.dart';
 import '../data/history/assessment_history_repository.dart';
@@ -83,16 +84,18 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
       builder: (ctx) => AlertDialog(
         backgroundColor: BreathCareColors.surface,
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-        title: const Text(
-          'Xác nhận xóa toàn bộ lịch sử',
+        title: Text(
+          context.tr('Xác nhận xóa toàn bộ lịch sử'),
           style: TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
             color: BreathCareColors.alertText,
           ),
         ),
-        content: const Text(
-          'Các kết quả đánh giá trong lịch sử sẽ bị xóa khỏi thiết bị.',
+        content: Text(
+          context.tr(
+            'Các kết quả đánh giá trong lịch sử sẽ bị xóa khỏi thiết bị.',
+          ),
           style: TextStyle(
             fontSize: 13,
             color: BreathCareColors.textPrimary,
@@ -102,8 +105,8 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(
-              'Hủy bỏ',
+            child: Text(
+              context.tr('Hủy bỏ'),
               style: TextStyle(color: BreathCareColors.textSecondary),
             ),
           ),
@@ -124,8 +127,8 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
                 });
               }
             },
-            child: const Text(
-              'Xóa sạch',
+            child: Text(
+              context.tr('Xóa sạch'),
               style: TextStyle(
                 color: BreathCareColors.alertText,
                 fontWeight: FontWeight.bold,
@@ -145,7 +148,7 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Chưa mở được kết quả đã lưu.')),
+          SnackBar(content: Text(context.tr('Chưa mở được kết quả đã lưu.'))),
         );
       }
     } finally {
@@ -160,8 +163,8 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
       firstDate: DateTime(2000),
       lastDate: DateTime(now.year + 1),
       initialDateRange: _dates,
-      helpText: 'Chọn khoảng ngày đánh giá',
-      saveText: 'Áp dụng',
+      helpText: context.tr('Chọn khoảng ngày đánh giá'),
+      saveText: context.tr('Áp dụng'),
     );
     if (selected != null && mounted) setState(() => _dates = selected);
   }
@@ -177,8 +180,8 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
       color: BreathCareColors.surface,
       borderRadius: BorderRadius.circular(12),
       child: ExpansionTile(
-        title: const Text(
-          'Bộ lọc',
+        title: Text(
+          context.tr('Bộ lọc'),
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
         subtitle:
@@ -186,7 +189,10 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
                 _personKey != null ||
                 _severity != null ||
                 _dates != null
-            ? const Text('Đang áp dụng bộ lọc', style: TextStyle(fontSize: 11))
+            ? Text(
+                context.tr('Đang áp dụng bộ lọc'),
+                style: TextStyle(fontSize: 11),
+              )
             : null,
         children: [
           Padding(
@@ -196,13 +202,15 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
                 if (_loadFailed)
                   TextButton(
                     onPressed: _syncFromSqlite,
-                    child: const Text('Chưa tải được lịch sử. Bấm để thử lại.'),
+                    child: Text(
+                      context.tr('Chưa tải được lịch sử. Bấm để thử lại.'),
+                    ),
                   ),
                 Row(
                   children: [
-                    const Expanded(
+                    Expanded(
                       child: Text(
-                        'Lọc lịch sử',
+                        context.tr('Lọc lịch sử'),
                         style: TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
@@ -213,23 +221,32 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
                         _personKey = null;
                         _dates = null;
                       }),
-                      child: const Text('Xóa bộ lọc'),
+                      child: Text(context.tr('Xóa bộ lọc')),
                     ),
                   ],
                 ),
                 DropdownButtonFormField<String>(
                   key: ValueKey('type-$_type'),
                   initialValue: _type,
-                  decoration: const InputDecoration(
-                    labelText: 'Người được đánh giá',
+                  decoration: InputDecoration(
+                    labelText: context.tr('Người được đánh giá'),
                   ),
-                  items: const [
-                    DropdownMenuItem(value: 'all', child: Text('Tất cả')),
-                    DropdownMenuItem(value: 'self', child: Text('Tôi')),
-                    DropdownMenuItem(value: 'other', child: Text('Người khác')),
+                  items: [
+                    DropdownMenuItem(
+                      value: 'all',
+                      child: Text(context.tr('Tất cả')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'self',
+                      child: Text(context.tr('Tôi')),
+                    ),
+                    DropdownMenuItem(
+                      value: 'other',
+                      child: Text(context.tr('Người khác')),
+                    ),
                     DropdownMenuItem(
                       value: 'legacy',
-                      child: Text('Chưa xác nhận người'),
+                      child: Text(context.tr('Chưa xác nhận người')),
                     ),
                   ],
                   onChanged: (value) => setState(() {
@@ -242,13 +259,13 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
                   key: ValueKey('person-$validPerson'),
                   initialValue: validPerson,
                   isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Tên đã xác nhận',
+                  decoration: InputDecoration(
+                    labelText: context.tr('Tên đã xác nhận'),
                   ),
                   items: [
-                    const DropdownMenuItem<String>(
+                    DropdownMenuItem<String>(
                       value: null,
-                      child: Text('Tất cả tên'),
+                      child: Text(context.tr('Tất cả tên')),
                     ),
                     for (final person in people.entries)
                       DropdownMenuItem(
@@ -265,18 +282,24 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
                 DropdownButtonFormField<int>(
                   key: ValueKey('severity-$_severity'),
                   initialValue: _severity,
-                  decoration: const InputDecoration(
-                    labelText: 'Mức độ hôi miệng',
+                  decoration: InputDecoration(
+                    labelText: context.tr('Mức độ hôi miệng'),
                   ),
-                  items: const [
+                  items: [
                     DropdownMenuItem<int>(
                       value: null,
-                      child: Text('Tất cả mức độ'),
+                      child: Text(context.tr('Tất cả mức độ')),
                     ),
-                    DropdownMenuItem(value: 0, child: Text('Bình thường')),
-                    DropdownMenuItem(value: 1, child: Text('Nhẹ')),
-                    DropdownMenuItem(value: 2, child: Text('Trung bình')),
-                    DropdownMenuItem(value: 3, child: Text('Nặng')),
+                    DropdownMenuItem(
+                      value: 0,
+                      child: Text(context.tr('Bình thường')),
+                    ),
+                    DropdownMenuItem(value: 1, child: Text(context.tr('Nhẹ'))),
+                    DropdownMenuItem(
+                      value: 2,
+                      child: Text(context.tr('Trung bình')),
+                    ),
+                    DropdownMenuItem(value: 3, child: Text(context.tr('Nặng'))),
                   ],
                   onChanged: (value) => setState(() => _severity = value),
                 ),
@@ -288,16 +311,18 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
                         onPressed: _pickDates,
                         icon: const Icon(Icons.date_range),
                         label: Text(
-                          _dates == null
-                              ? 'Ngày đánh giá'
-                              : '${_dates!.start.day}/${_dates!.start.month}/${_dates!.start.year} – '
-                                    '${_dates!.end.day}/${_dates!.end.month}/${_dates!.end.year}',
+                          context.tr(
+                            _dates == null
+                                ? 'Ngày đánh giá'
+                                : '${_dates!.start.day}/${_dates!.start.month}/${_dates!.start.year} – '
+                                      '${_dates!.end.day}/${_dates!.end.month}/${_dates!.end.year}',
+                          ),
                         ),
                       ),
                     ),
                     if (_dates != null)
                       IconButton(
-                        tooltip: 'Bỏ lọc ngày',
+                        tooltip: context.tr('Bỏ lọc ngày'),
                         onPressed: () => setState(() => _dates = null),
                         icon: const Icon(Icons.close),
                       ),
@@ -320,7 +345,7 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
       return Center(
         child: TextButton(
           onPressed: _syncFromSqlite,
-          child: const Text('Chưa tải được lịch sử. Bấm để thử lại.'),
+          child: Text(context.tr('Chưa tải được lịch sử. Bấm để thử lại.')),
         ),
       );
     }
@@ -373,13 +398,15 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
                   children: [
                     Expanded(
                       child: Text(
-                        'Lịch sử các lần đánh giá (${visible.length})',
+                        context.tr(
+                          'Lịch sử các lần đánh giá (${visible.length})',
+                        ),
                         style: const TextStyle(fontWeight: FontWeight.w600),
                       ),
                     ),
                     if (_historyList.isNotEmpty)
                       IconButton(
-                        tooltip: 'Xóa toàn bộ lịch sử',
+                        tooltip: context.tr('Xóa toàn bộ lịch sử'),
                         onPressed: _confirmClearAll,
                         icon: const Icon(Icons.delete_sweep_outlined),
                       ),
@@ -393,9 +420,11 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
                   );
                 }
                 if (visible.isEmpty) {
-                  return const Padding(
+                  return Padding(
                     padding: EdgeInsets.all(18),
-                    child: Text('Không có đánh giá phù hợp bộ lọc.'),
+                    child: Text(
+                      context.tr('Không có đánh giá phù hợp bộ lọc.'),
+                    ),
                   );
                 }
                 if (canCompare) {
@@ -408,14 +437,18 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
                         .calculateProgressTrend(items: visible),
                   );
                 }
-                return const Text(
-                  'Chọn một người đã xác nhận để so sánh độ phủ rêu qua các lần.',
+                return Text(
+                  context.tr(
+                    'Chọn một người đã xác nhận để so sánh độ phủ rêu qua các lần.',
+                  ),
                 );
               }
               if (hasMore && index == shownCount + 3) {
                 return TextButton(
                   onPressed: () => setState(() => _visibleLimit += _pageSize),
-                  child: Text('Xem thêm (${visible.length - shownCount})'),
+                  child: Text(
+                    context.tr('Xem thêm (${visible.length - shownCount})'),
+                  ),
                 );
               }
               final item = visible[index - 3];
@@ -470,21 +503,25 @@ class _ProgressTrendCard extends StatelessWidget {
       color: BreathCareColors.surface,
       borderRadius: BorderRadius.circular(12),
       child: ExpansionTile(
-        title: const Text(
-          'Tiến triển độ phủ rêu',
+        title: Text(
+          context.tr('Tiến triển độ phủ rêu'),
           style: TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
         ),
         subtitle: Text(
-          '${trend.currentCoveragePercentage.toStringAsFixed(1)}% gần nhất · ${trend.totalAssessments} lần đánh giá\n$cycleLabel',
+          context.tr(
+            '${trend.currentCoveragePercentage.toStringAsFixed(1)}% gần nhất · ${trend.totalAssessments} lần đánh giá\n$cycleLabel',
+          ),
           style: const TextStyle(fontSize: 12),
         ),
         children: [
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 0, 16, 14),
             child: Text(
-              trend.totalAssessments < 2
-                  ? 'Cần thêm một lần đánh giá để so sánh.'
-                  : 'Lần đầu ${trend.baselineCoveragePercentage.toStringAsFixed(1)}% → gần nhất ${trend.currentCoveragePercentage.toStringAsFixed(1)}%. Chênh lệch ${difference > 0 ? '+' : ''}$difference điểm phần trăm.',
+              context.tr(
+                trend.totalAssessments < 2
+                    ? 'Cần thêm một lần đánh giá để so sánh.'
+                    : 'Lần đầu ${trend.baselineCoveragePercentage.toStringAsFixed(1)}% → gần nhất ${trend.currentCoveragePercentage.toStringAsFixed(1)}%. Chênh lệch ${difference > 0 ? '+' : ''}$difference điểm phần trăm.',
+              ),
               style: const TextStyle(
                 fontSize: 12,
                 color: BreathCareColors.textSecondary,
@@ -542,7 +579,7 @@ class _HistoryItemCard extends StatelessWidget {
                   children: [
                     Text(
                       item.person?.displayLabel ??
-                          'Chưa xác nhận người được đánh giá',
+                          context.tr('Chưa xác nhận người được đánh giá'),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: const TextStyle(
@@ -552,7 +589,9 @@ class _HistoryItemCard extends StatelessWidget {
                     ),
                     const SizedBox(height: 3),
                     Text(
-                      '${item.formattedDate} · Rêu ${item.averageCoveragePercentage.toStringAsFixed(1)}%',
+                      context.tr(
+                        '${item.formattedDate} · Rêu ${item.averageCoveragePercentage.toStringAsFixed(1)}%',
+                      ),
                       style: const TextStyle(
                         fontSize: 11,
                         color: BreathCareColors.textSecondary,
@@ -561,7 +600,9 @@ class _HistoryItemCard extends StatelessWidget {
                     const SizedBox(height: 3),
                     if (item.person != null)
                       Text(
-                        item.isFollowUp ? 'Theo dõi' : 'Đánh giá đầy đủ',
+                        context.tr(
+                          item.isFollowUp ? 'Theo dõi' : 'Đánh giá đầy đủ',
+                        ),
                         style: const TextStyle(
                           fontSize: 12,
                           fontWeight: FontWeight.w600,
@@ -569,7 +610,7 @@ class _HistoryItemCard extends StatelessWidget {
                         ),
                       ),
                     Text(
-                      item.severityTitle,
+                      context.tr(item.severityTitle),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                       style: TextStyle(fontSize: 11, color: color),
@@ -578,12 +619,12 @@ class _HistoryItemCard extends StatelessWidget {
                 ),
               ),
               PopupMenuButton<String>(
-                tooltip: 'Tùy chọn đánh giá',
+                tooltip: context.tr('Tùy chọn đánh giá'),
                 onSelected: (_) => onDelete(),
                 itemBuilder: (_) => [
-                  const PopupMenuItem(
+                  PopupMenuItem(
                     value: 'delete',
-                    child: Text('Xóa đánh giá'),
+                    child: Text(context.tr('Xóa đánh giá')),
                   ),
                 ],
               ),
@@ -630,12 +671,12 @@ class _HistoryPhotoState extends State<_HistoryPhoto> {
 
   @override
   Widget build(BuildContext context) {
-    const missing = Center(
+    final missing = Center(
       child: Icon(
         Icons.image_not_supported_outlined,
         size: 20,
         color: BreathCareColors.textMuted,
-        semanticLabel: 'Không có ảnh chụp',
+        semanticLabel: context.tr('Không có ảnh chụp'),
       ),
     );
     return SizedBox.square(
@@ -654,7 +695,7 @@ class _HistoryPhotoState extends State<_HistoryPhoto> {
                   cacheWidth: (60 * MediaQuery.devicePixelRatioOf(context))
                       .round(),
                   fit: BoxFit.contain,
-                  semanticLabel: 'Ảnh lưỡi đã lưu',
+                  semanticLabel: context.tr('Ảnh lưỡi đã lưu'),
                   errorBuilder: (_, _, _) => missing,
                 );
               }
@@ -699,8 +740,8 @@ class _EmptyHistoryView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 16),
-          const Text(
-            'Chưa có lần đánh giá nào',
+          Text(
+            context.tr('Chưa có lần đánh giá nào'),
             style: TextStyle(
               fontSize: 16,
               fontWeight: FontWeight.bold,
@@ -708,8 +749,10 @@ class _EmptyHistoryView extends StatelessWidget {
             ),
           ),
           const SizedBox(height: 6),
-          const Text(
-            'Sau lần đánh giá đầu tiên, bạn có thể quay lại đây để xem và so sánh kết quả.',
+          Text(
+            context.tr(
+              'Sau lần đánh giá đầu tiên, bạn có thể quay lại đây để xem và so sánh kết quả.',
+            ),
             textAlign: TextAlign.center,
             style: TextStyle(
               fontSize: 12,
@@ -730,14 +773,14 @@ class _EmptyHistoryView extends StatelessWidget {
                   horizontal: 20,
                   vertical: 11,
                 ),
-                child: const Row(
+                child: Row(
                   mainAxisSize: MainAxisSize.min,
                   children: [
                     Icon(Icons.add, size: 16, color: Colors.white),
                     SizedBox(width: 6),
                     Flexible(
                       child: Text(
-                        'Bắt đầu đánh giá ngay',
+                        context.tr('Bắt đầu đánh giá ngay'),
                         overflow: TextOverflow.ellipsis,
                         style: TextStyle(
                           fontSize: 13.5,

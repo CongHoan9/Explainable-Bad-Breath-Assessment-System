@@ -4,6 +4,7 @@ import 'dart:ui' as ui;
 
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/database/breath_care_database.dart';
 import '../data/care_notification_service.dart';
 import 'breath_care_notifications_screen.dart';
@@ -331,16 +332,16 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     final confirmed = await showDialog<bool>(
       context: context,
       builder: (dialogContext) => AlertDialog(
-        title: const Text('Đăng xuất'),
-        content: const Text('Bạn có muốn đăng xuất khỏi BreathCare?'),
+        title: Text(context.tr('Đăng xuất')),
+        content: Text(context.tr('Bạn có muốn đăng xuất khỏi BreathCare?')),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(dialogContext).pop(false),
-            child: const Text('Hủy'),
+            child: Text(context.tr('Hủy')),
           ),
           FilledButton(
             onPressed: () => Navigator.of(dialogContext).pop(true),
-            child: const Text('Đăng xuất'),
+            child: Text(context.tr('Đăng xuất')),
           ),
         ],
       ),
@@ -353,8 +354,8 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Không thể đăng xuất. Vui lòng thử lại.'),
+          SnackBar(
+            content: Text(context.tr('Không thể đăng xuất. Vui lòng thử lại.')),
           ),
         );
       }
@@ -714,9 +715,9 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
       if (mounted) {
         setState(() => _savingAssessment = false);
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
+          SnackBar(
             content: Text(
-              'Chưa lưu được ảnh và kết quả. Vui lòng bấm gửi lại.',
+              context.tr('Chưa lưu được ảnh và kết quả. Vui lòng bấm gửi lại.'),
             ),
           ),
         );
@@ -744,8 +745,10 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     } catch (_) {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Đã lưu kết quả. Chưa cập nhật được lịch chăm sóc.'),
+          SnackBar(
+            content: Text(
+              context.tr('Đã lưu kết quả. Chưa cập nhật được lịch chăm sóc.'),
+            ),
           ),
         );
       }
@@ -889,8 +892,10 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
       overlay?.dispose();
       if (mounted && request == _historyRequest) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text('Chưa mở được kết quả đã lưu. Vui lòng thử lại.'),
+          SnackBar(
+            content: Text(
+              context.tr('Chưa mở được kết quả đã lưu. Vui lòng thử lại.'),
+            ),
           ),
         );
       }
@@ -969,21 +974,23 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
       context: context,
       builder: (ctx) => AlertDialog(
         scrollable: true,
-        title: const Text(
-          'Hướng dẫn đi khám',
+        title: Text(
+          context.tr('Hướng dẫn đi khám'),
           style: TextStyle(fontWeight: FontWeight.bold, fontSize: 16),
         ),
         content: Text(
-          hasAddress
-              ? 'Bạn có thể tìm phòng khám Răng – Hàm – Mặt gần địa chỉ đã nhập. Nếu đã có kết quả đánh giá, hãy mang theo để trao đổi khi khám.'
-              : 'Bạn có thể chọn phòng khám Răng – Hàm – Mặt thuận tiện. Nếu đã có kết quả đánh giá, hãy mang theo để trao đổi khi khám.',
+          context.tr(
+            hasAddress
+                ? 'Bạn có thể tìm phòng khám Răng – Hàm – Mặt gần địa chỉ đã nhập. Nếu đã có kết quả đánh giá, hãy mang theo để trao đổi khi khám.'
+                : 'Bạn có thể chọn phòng khám Răng – Hàm – Mặt thuận tiện. Nếu đã có kết quả đánh giá, hãy mang theo để trao đổi khi khám.',
+          ),
           style: const TextStyle(fontSize: 13, height: 1.4),
         ),
         actions: [
           TextButton(
             onPressed: () => Navigator.of(ctx).pop(),
-            child: const Text(
-              'Đã hiểu',
+            child: Text(
+              context.tr('Đã hiểu'),
               style: TextStyle(
                 color: BreathCareColors.primaryDark,
                 fontWeight: FontWeight.bold,
@@ -1016,7 +1023,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
                 iconColor: Colors.white,
                 textColor: Colors.white,
                 title: Text(
-                  account == null ? 'Đăng nhập' : _displayName,
+                  account == null ? context.tr('Đăng nhập') : _displayName,
                   style: const TextStyle(fontWeight: FontWeight.bold),
                   maxLines: 2,
                   overflow: TextOverflow.ellipsis,
@@ -1043,7 +1050,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
             for (final (screen, title, icon) in _destinations)
               ListTile(
                 leading: Icon(icon),
-                title: Text(title),
+                title: Text(context.tr(title)),
                 trailing: account == null && _requiresAccount(screen)
                     ? const Icon(Icons.lock_outline, size: 18)
                     : null,
@@ -1060,14 +1067,16 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
               ),
             ListTile(
               leading: const Icon(Icons.help_outline),
-              title: const Text('Hướng dẫn sử dụng'),
+              title: Text(context.tr('Hướng dẫn sử dụng')),
               onTap: _startGuide,
             ),
             if (account != null) ...[
               const Divider(height: 24),
               ListTile(
                 leading: const Icon(Icons.logout),
-                title: Text(_signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'),
+                title: Text(
+                  context.tr(_signingOut ? 'Đang đăng xuất…' : 'Đăng xuất'),
+                ),
                 enabled: !_signingOut,
                 onTap: () {
                   _scaffoldKey.currentState?.closeDrawer();

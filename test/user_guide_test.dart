@@ -16,6 +16,12 @@ import 'package:mobileapp/ui/components/guided_tour_overlay.dart';
 import 'package:mobileapp/ui/theme/breath_care_theme.dart';
 
 void main() {
+  TestWidgetsFlutterBinding.ensureInitialized();
+  setUp(() {
+    final platform = TestWidgetsFlutterBinding.instance.platformDispatcher;
+    platform.localesTestValue = const [Locale('vi')];
+    addTearDown(platform.clearLocalesTestValue);
+  });
   setUpAll(() async {
     if (Platform.environment['SAVE_GUIDE_PREVIEWS'] == '1') {
       final font = File('C:/Windows/Fonts/arial.ttf');
@@ -69,6 +75,8 @@ void main() {
         ),
       );
       await showApp();
+      await tester.pumpAndSettle();
+      await tester.tap(find.byKey(const ValueKey('language-continue')));
       await tester.pumpAndSettle();
       if (Platform.environment['SAVE_GUIDE_PREVIEWS'] == '1') {
         await _savePreview(tester, previewKey, 'introduction.png');

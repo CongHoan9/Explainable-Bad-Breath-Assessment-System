@@ -38,12 +38,33 @@ object CareReminderNotifications {
 
     private fun channelFor(vibrate: Boolean) = if (vibrate) VIBRATION_CHANNEL else CHANNEL
 
+    fun useEnglish(context: Context) = when (prefs(context).getString("language", "system")) {
+        "vi" -> false
+        "en" -> true
+        else -> context.resources.configuration.locales[0].language == "en"
+    }
+
+    fun setLanguage(context: Context, language: String?) {
+        prefs(context).edit().putString("language", language).apply()
+        if (Build.VERSION.SDK_INT >= 26) {
+            for (vibrate in listOf(false, true)) {
+                if (manager(context).getNotificationChannel(channelFor(vibrate)) != null) {
+                    createChannel(context, vibrate)
+                }
+            }
+        }
+    }
+
     private fun createChannel(context: Context, vibrate: Boolean) {
         if (Build.VERSION.SDK_INT < 26) return
-        val name = if (vibrate) "Nhắc nhở chăm sóc (có rung)" else "Nhắc nhở chăm sóc"
+        val english = useEnglish(context)
+        val name = if (english) {
+            if (vibrate) "Care reminders (vibrate)" else "Care reminders"
+        } else if (vibrate) "Nhắc nhở chăm sóc (có rung)" else "Nhắc nhở chăm sóc"
         manager(context).createNotificationChannel(
             NotificationChannel(channelFor(vibrate), name, NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = "Lịch chăm sóc răng miệng đã bật trong BreathCare"
+                description = if (english) "Oral care reminders enabled in BreathCare"
+                    else "Lịch chăm sóc răng miệng đã bật trong BreathCare"
                 enableVibration(vibrate)
             }
         )
@@ -221,9 +242,14 @@ object CareReminderNotifications {
             } else {
                 Notification.Builder(context).apply { if (vibrate) setVibrate(longArrayOf(0, 250)) }
             }
+            val english = useEnglish(context)
+            val title = message.getString("title")
+            val body = message.getString("body")
+            val displayBody = if (english) reminder.optString("descriptionEn", body) else body
             val notification = builder.setSmallIcon(R.drawable.ic_care_notification)
-                .setContentTitle(message.getString("title")).setContentText(message.getString("body"))
-                .setStyle(Notification.BigTextStyle().bigText(message.getString("body")))
+                .setContentTitle(if (english) reminder.optString("titleEn", title) else title)
+                .setContentText(displayBody)
+                .setStyle(Notification.BigTextStyle().bigText(displayBody))
                 .setContentIntent(click).setAutoCancel(true).build()
             manager(context).notify(id.hashCode(), notification)
         }

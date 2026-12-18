@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/care_notification_service.dart';
 import '../data/history/assessment_history_models.dart';
 import '../data/history/assessment_history_repository.dart';
@@ -108,7 +109,13 @@ class _BreathCareNotificationsScreenState
               ),
               tabs: [
                 for (final section in NotificationSection.values)
-                  Tab(child: Text(section.label, maxLines: 1, softWrap: false)),
+                  Tab(
+                    child: Text(
+                      context.tr(section.label),
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
+                  ),
               ],
             ),
             Expanded(
@@ -148,7 +155,7 @@ class _BreathCareNotificationsScreenState
           _NotificationEntry(
             timestamp: assessment.timestamp,
             icon: Icons.assignment_outlined,
-            title: assessment.severityTitle,
+            title: context.tr(assessment.severityTitle),
             description: [
               if (assessment.person case final person?) person.displayLabel,
               assessment.formattedDate,
@@ -163,11 +170,16 @@ class _BreathCareNotificationsScreenState
           _NotificationEntry(
             timestamp: time.toInt(),
             icon: Icons.notifications_outlined,
-            title: title,
+            title:
+                RegExp(r'^rem_(user|calendar)_').hasMatch(item['id'].toString())
+                ? title
+                : context.tr(title),
             description: [
               if (item['body'] case final String body
                   when body.trim().isNotEmpty)
-                body,
+                item['id'].toString().startsWith('rem_user_')
+                    ? body
+                    : context.tr(body),
               _formatTime(time.toInt()),
             ].join('\n'),
             unread: item['read'] != true,
@@ -235,7 +247,7 @@ class _BreathCareNotificationsScreenState
                           _history = AssessmentHistoryRepository.instance
                               .loadSummaries();
                         }),
-                        child: const Text('Tải lại kết quả'),
+                        child: Text(context.tr('Tải lại kết quả')),
                       ),
                     if (!visible ||
                         (entries.isEmpty &&
@@ -244,11 +256,13 @@ class _BreathCareNotificationsScreenState
                       Padding(
                         padding: const EdgeInsets.symmetric(vertical: 12),
                         child: Text(
-                          !visible
-                              ? 'Thông báo đang tắt.'
-                              : section == NotificationSection.results
-                              ? 'Chưa có kết quả chẩn đoán.'
-                              : 'Chưa có thông báo.',
+                          context.tr(
+                            !visible
+                                ? 'Thông báo đang tắt.'
+                                : section == NotificationSection.results
+                                ? 'Chưa có kết quả chẩn đoán.'
+                                : 'Chưa có thông báo.',
+                          ),
                         ),
                       ),
                   ],
@@ -260,6 +274,7 @@ class _BreathCareNotificationsScreenState
                   final entry = entries[index];
                   return _NotificationTile(
                     icon: entry.icon,
+                    localized: true,
                     title: entry.title,
                     description: entry.description,
                     unread: entry.unread,
@@ -302,6 +317,7 @@ class _NotificationEntry {
 
 class _NotificationTile extends StatelessWidget {
   const _NotificationTile({
+    this.localized = false,
     required this.icon,
     required this.title,
     required this.onTap,
@@ -314,7 +330,7 @@ class _NotificationTile extends StatelessWidget {
   final String? description;
   final VoidCallback? onTap;
   final bool unread;
-
+  final bool localized;
   @override
   Widget build(BuildContext context) => Card(
     margin: const EdgeInsets.only(bottom: 8),
@@ -323,12 +339,15 @@ class _NotificationTile extends StatelessWidget {
     child: ListTile(
       leading: Icon(icon, color: BreathCareColors.primary),
       title: Text(
-        title,
+        localized ? title : context.tr(title),
         style: const TextStyle(fontSize: 13, fontWeight: FontWeight.w600),
       ),
       subtitle: description == null
           ? null
-          : Text(description!, style: const TextStyle(fontSize: 11)),
+          : Text(
+              localized ? description! : context.tr(description!),
+              style: const TextStyle(fontSize: 11),
+            ),
       trailing: onTap == null ? null : const Icon(Icons.chevron_right),
       onTap: onTap,
     ),

@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/database/care_schedule_repository.dart';
 import '../data/local_account_repository.dart';
 import '../model/assessment_person.dart';
@@ -78,7 +79,7 @@ class _BreathCarePersonalSettingsState
       firstDate: DateTime(1900),
       lastDate: today,
       initialDatePickerMode: DatePickerMode.year,
-      helpText: 'Chọn ngày sinh',
+      helpText: context.tr('Chọn ngày sinh'),
       confirmText: 'Chọn',
       cancelText: 'Hủy',
     );
@@ -108,14 +109,16 @@ class _BreathCarePersonalSettingsState
       );
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Đã lưu thông tin cá nhân.')),
+          SnackBar(content: Text(context.tr('Đã lưu thông tin cá nhân.'))),
         );
         widget.onSaved();
       }
     } on Exception {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Chưa lưu được thông tin cá nhân.')),
+          SnackBar(
+            content: Text(context.tr('Chưa lưu được thông tin cá nhân.')),
+          ),
         );
       }
     } finally {
@@ -135,10 +138,10 @@ class _BreathCarePersonalSettingsState
               controller: _name,
               enabled: !_saving,
               textCapitalization: TextCapitalization.words,
-              decoration: const InputDecoration(labelText: 'Họ và tên'),
+              decoration: InputDecoration(labelText: context.tr('Họ và tên')),
               maxLength: 80,
               validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Nhập họ và tên.'
+                  ? context.tr('Nhập họ và tên.')
                   : null,
             ),
             const SizedBox(height: 12),
@@ -147,8 +150,8 @@ class _BreathCarePersonalSettingsState
               enabled: !_saving,
               readOnly: true,
               onTap: _selectBirthday,
-              decoration: const InputDecoration(
-                labelText: 'Ngày tháng năm sinh',
+              decoration: InputDecoration(
+                labelText: context.tr('Ngày tháng năm sinh'),
                 suffixIcon: Icon(Icons.calendar_today_outlined),
               ),
             ),
@@ -163,7 +166,10 @@ class _BreathCarePersonalSettingsState
                 enabled: !_saving,
                 keyboardType: input,
                 maxLength: limit,
-                decoration: InputDecoration(labelText: label, counterText: ''),
+                decoration: InputDecoration(
+                  labelText: context.tr(label),
+                  counterText: '',
+                ),
                 validator: controller == _email
                     ? (value) {
                         final email = value?.trim() ?? '';
@@ -171,7 +177,7 @@ class _BreathCarePersonalSettingsState
                                 RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
                                     .hasMatch(email)
                             ? null
-                            : 'Nhập địa chỉ email hợp lệ.';
+                            : context.tr('Nhập địa chỉ email hợp lệ.');
                       }
                     : null,
               ),
@@ -179,7 +185,7 @@ class _BreathCarePersonalSettingsState
             ],
             FilledButton(
               onPressed: _saving ? null : _save,
-              child: const Text('Lưu thông tin'),
+              child: Text(context.tr('Lưu thông tin')),
             ),
           ],
         ),
@@ -222,16 +228,18 @@ class _BreathCareFamilySettingsState extends State<BreathCareFamilySettings> {
       context: context,
       builder: (context) => AlertDialog(
         scrollable: true,
-        title: const Text('Xóa thân nhân?'),
-        content: Text('Xóa ${member.name} khỏi danh sách thân nhân.'),
+        title: Text(context.tr('Xóa thân nhân?')),
+        content: Text(
+          context.tr('Xóa ${member.name} khỏi danh sách thân nhân.'),
+        ),
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Hủy'),
+            child: Text(context.tr('Hủy')),
           ),
           TextButton(
             onPressed: () => Navigator.pop(context, true),
-            child: const Text('Xóa'),
+            child: Text(context.tr('Xóa')),
           ),
         ],
       ),
@@ -255,7 +263,9 @@ class _BreathCareFamilySettingsState extends State<BreathCareFamilySettings> {
     } on Exception {
       if (mounted) {
         ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(content: Text('Chưa lưu được danh sách thân nhân.')),
+          SnackBar(
+            content: Text(context.tr('Chưa lưu được danh sách thân nhân.')),
+          ),
         );
       }
     } finally {
@@ -269,10 +279,11 @@ class _BreathCareFamilySettingsState extends State<BreathCareFamilySettings> {
       FilledButton.icon(
         onPressed: _saving ? null : () => _edit(),
         icon: const Icon(Icons.person_add_outlined),
-        label: const Text('Thêm thân nhân'),
+        label: Text(context.tr('Thêm thân nhân')),
       ),
       const SizedBox(height: 12),
-      if (_members.isEmpty) const Text('Bạn chưa lưu thông tin thân nhân.'),
+      if (_members.isEmpty)
+        Text(context.tr('Bạn chưa lưu thông tin thân nhân.')),
       for (final member in _members)
         Card(
           child: ListTile(
@@ -280,7 +291,7 @@ class _BreathCareFamilySettingsState extends State<BreathCareFamilySettings> {
             subtitle: Text(member.relationship),
             onTap: _saving ? null : () => _edit(member),
             trailing: IconButton(
-              tooltip: 'Xóa ${member.name}',
+              tooltip: context.tr('Xóa ${member.name}'),
               onPressed: _saving ? null : () => _remove(member),
               icon: const Icon(Icons.delete_outline),
             ),
@@ -317,7 +328,9 @@ class _FamilyMemberEditorState extends State<_FamilyMemberEditor> {
   Widget build(BuildContext context) => AlertDialog(
     scrollable: true,
     title: Text(
-      widget.member == null ? 'Thêm thân nhân' : 'Sửa thông tin thân nhân',
+      context.tr(
+        widget.member == null ? 'Thêm thân nhân' : 'Sửa thông tin thân nhân',
+      ),
     ),
     content: Form(
       key: _form,
@@ -330,10 +343,13 @@ class _FamilyMemberEditorState extends State<_FamilyMemberEditor> {
           ]) ...[
             TextFormField(
               controller: controller,
-              decoration: InputDecoration(labelText: label, counterText: ''),
+              decoration: InputDecoration(
+                labelText: context.tr(label),
+                counterText: '',
+              ),
               maxLength: 80,
               validator: (value) => value == null || value.trim().isEmpty
-                  ? 'Thông tin bắt buộc.'
+                  ? context.tr('Thông tin bắt buộc.')
                   : null,
             ),
             const SizedBox(height: 12),
@@ -344,7 +360,7 @@ class _FamilyMemberEditorState extends State<_FamilyMemberEditor> {
     actions: [
       TextButton(
         onPressed: () => Navigator.pop(context),
-        child: const Text('Hủy'),
+        child: Text(context.tr('Hủy')),
       ),
       FilledButton(
         onPressed: () {
@@ -360,7 +376,7 @@ class _FamilyMemberEditorState extends State<_FamilyMemberEditor> {
             ),
           );
         },
-        child: const Text('Lưu'),
+        child: Text(context.tr('Lưu')),
       ),
     ],
   );

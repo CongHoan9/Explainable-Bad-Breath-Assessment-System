@@ -59,7 +59,8 @@ internal class TongueImageSaver(private val activity: Activity) {
                         clipData = ClipData.newUri(activity.contentResolver, "BreathCare", uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    activity.startActivity(Intent.createChooser(send, "Chia sẻ ảnh"))
+                    val title = if (CareReminderNotifications.useEnglish(activity)) "Share image" else "Chia sẻ ảnh"
+                    activity.startActivity(Intent.createChooser(send, title))
                     export.result.success("presented")
                 } catch (error: Exception) {
                     export.result.error("share", "Cannot open image chooser", null)

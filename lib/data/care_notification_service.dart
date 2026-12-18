@@ -1,5 +1,6 @@
 import 'package:flutter/services.dart';
 
+import '../l10n/language.dart';
 import 'database/care_tracking_models.dart';
 
 enum CareNotificationCategory {
@@ -116,6 +117,8 @@ class CareNotificationService {
     List<CareReminder> reminders, {
     String? accountStorageId,
   }) async {
+    // Android có thể phát lời nhắc khi ứng dụng đã đóng.
+    final english = await AppStrings.forLocale(AppLanguage.en.locale!);
     await _invoke('sync', {
       'accountId': ?accountStorageId,
       'reminders': reminders
@@ -124,6 +127,11 @@ class CareNotificationService {
               'id': reminder.id,
               'title': reminder.title,
               'description': reminder.description,
+              if (reminder.hasSystemTitle)
+                'titleEn': english.translate(reminder.title),
+              if (reminder.hasSystemTitle ||
+                  reminder.id.startsWith('rem_calendar_'))
+                'descriptionEn': english.translate(reminder.description),
               'hour': reminder.hour,
               'minute': reminder.minute,
               'daysOfWeek': reminder.daysOfWeek,
@@ -134,6 +142,10 @@ class CareNotificationService {
           )
           .toList(),
     });
+  }
+
+  static Future<void> setLanguage(AppLanguage language) async {
+    await _invoke('setLanguage', {'language': language.name});
   }
 
   static Future<CareNotificationState> state() async {

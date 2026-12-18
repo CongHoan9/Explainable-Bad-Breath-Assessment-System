@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/database/breath_care_database.dart';
 import '../data/database/care_schedule_repository.dart';
 import '../data/history/assessment_history_models.dart';
@@ -63,7 +64,7 @@ class _BreathCareAccountScreenState extends State<BreathCareAccountScreen> {
           child: OutlinedButton.icon(
             onPressed: widget.onEditProfile,
             icon: const Icon(Icons.edit_outlined),
-            label: const Text('Chỉnh sửa thông tin cá nhân'),
+            label: Text(context.tr('Chỉnh sửa thông tin cá nhân')),
           ),
         ),
         FutureBuilder(
@@ -72,7 +73,7 @@ class _BreathCareAccountScreenState extends State<BreathCareAccountScreen> {
             if (snapshot.hasError) {
               return TextButton(
                 onPressed: () => setState(() => _history = _loadHistory()),
-                child: const Text('Tải lại kết quả đánh giá'),
+                child: Text(context.tr('Tải lại kết quả đánh giá')),
               );
             }
             final history = snapshot.data;
@@ -81,14 +82,19 @@ class _BreathCareAccountScreenState extends State<BreathCareAccountScreen> {
             return Column(
               crossAxisAlignment: CrossAxisAlignment.stretch,
               children: [
-                Text('Đánh giá tổng quát', style: theme.titleMedium),
+                Text(
+                  context.tr('Đánh giá tổng quát'),
+                  style: theme.titleMedium,
+                ),
                 Card(
                   child: ListTile(
-                    title: const Text('Lần chẩn đoán gần đây nhất'),
+                    title: Text(context.tr('Lần chẩn đoán gần đây nhất')),
                     subtitle: Text(
-                      latest == null
-                          ? 'Bạn chưa có kết quả đánh giá.'
-                          : '${latest.severityTitle}\n${latest.formattedDate}',
+                      context.tr(
+                        latest == null
+                            ? 'Bạn chưa có kết quả đánh giá.'
+                            : '${latest.severityTitle}\n${latest.formattedDate}',
+                      ),
                     ),
                     trailing: latest == null
                         ? null
@@ -99,8 +105,8 @@ class _BreathCareAccountScreenState extends State<BreathCareAccountScreen> {
                   ),
                 ),
                 const SizedBox(height: 12),
-                Text('Thống kê', style: theme.titleMedium),
-                Text('Tổng số lần đánh giá: ${history.length}'),
+                Text(context.tr('Thống kê'), style: theme.titleMedium),
+                Text(context.tr('Tổng số lần đánh giá: ${history.length}')),
                 if (history.isNotEmpty)
                   Wrap(
                     spacing: 8,
@@ -108,7 +114,9 @@ class _BreathCareAccountScreenState extends State<BreathCareAccountScreen> {
                       for (var level = 0; level < 4; level++)
                         Chip(
                           label: Text(
-                            'Mức $level: ${history.where((entry) => entry.severityLevel == level).length}',
+                            context.tr(
+                              'Mức $level: ${history.where((entry) => entry.severityLevel == level).length}',
+                            ),
                           ),
                         ),
                     ],
@@ -121,7 +129,7 @@ class _BreathCareAccountScreenState extends State<BreathCareAccountScreen> {
         Card(
           child: ListTile(
             leading: const Icon(Icons.people_outline),
-            title: const Text('Thông tin thân nhân'),
+            title: Text(context.tr('Thông tin thân nhân')),
             trailing: const Icon(Icons.chevron_right),
             onTap: widget.onOpenFamily,
           ),
@@ -129,7 +137,7 @@ class _BreathCareAccountScreenState extends State<BreathCareAccountScreen> {
         Card(
           child: ListTile(
             leading: const Icon(Icons.calendar_month_outlined),
-            title: const Text('Lịch tư vấn và chăm sóc'),
+            title: Text(context.tr('Lịch tư vấn và chăm sóc')),
             trailing: const Icon(Icons.chevron_right),
             onTap: widget.onOpenCalendar,
           ),

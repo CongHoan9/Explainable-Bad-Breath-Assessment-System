@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:material_ui/material_ui.dart';
 
+import '../../l10n/language.dart';
 import '../theme/breath_care_theme.dart';
 
 /// Kết quả trả về khi hoàn tất phiên bộ đếm giờ chải răng & chải lưỡi.
@@ -133,7 +134,7 @@ class _BrushingTimerDialogState extends State<BrushingTimerDialog> {
     return AlertDialog(
       backgroundColor: BreathCareColors.surface,
       shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(18)),
-      title: const Row(
+      title: Row(
         children: [
           Icon(
             Icons.timer_outlined,
@@ -143,7 +144,7 @@ class _BrushingTimerDialogState extends State<BrushingTimerDialog> {
           SizedBox(width: 8),
           Expanded(
             child: Text(
-              'Bộ đếm giờ chải răng & lưỡi',
+              context.tr('Bộ đếm giờ chải răng & lưỡi'),
               style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
             ),
           ),
@@ -177,11 +178,13 @@ class _BrushingTimerDialogState extends State<BrushingTimerDialog> {
                         ),
                         alignment: Alignment.center,
                         child: Text(
-                          _presetDurations[i] == 120
-                              ? '2 phút'
-                              : (_presetDurations[i] == 150
-                                    ? '2p 30s'
-                                    : '3 phút'),
+                          context.tr(
+                            _presetDurations[i] == 120
+                                ? '2 phút'
+                                : (_presetDurations[i] == 150
+                                      ? '2p 30s'
+                                      : '3 phút'),
+                          ),
                           style: TextStyle(
                             fontSize: 11.5,
                             fontWeight: FontWeight.bold,
@@ -219,7 +222,7 @@ class _BrushingTimerDialogState extends State<BrushingTimerDialog> {
                     mainAxisSize: MainAxisSize.min,
                     children: [
                       Text(
-                        _formatClock(remaining),
+                        context.tr(_formatClock(remaining)),
                         style: const TextStyle(
                           fontSize: 28,
                           fontWeight: FontWeight.bold,
@@ -227,7 +230,7 @@ class _BrushingTimerDialogState extends State<BrushingTimerDialog> {
                         ),
                       ),
                       Text(
-                        isDone ? 'Hoàn thành' : 'Còn lại',
+                        context.tr(isDone ? 'Hoàn thành' : 'Còn lại'),
                         style: const TextStyle(
                           fontSize: 11,
                           color: BreathCareColors.textSecondary,
@@ -246,7 +249,7 @@ class _BrushingTimerDialogState extends State<BrushingTimerDialog> {
                 borderRadius: BorderRadius.circular(10),
               ),
               child: Text(
-                _currentPhaseLabel,
+                context.tr(_currentPhaseLabel),
                 textAlign: TextAlign.center,
                 style: const TextStyle(
                   fontSize: 12,
@@ -265,8 +268,8 @@ class _BrushingTimerDialogState extends State<BrushingTimerDialog> {
             _timer?.cancel();
             Navigator.of(context).pop();
           },
-          child: const Text(
-            'Đóng',
+          child: Text(
+            context.tr('Đóng'),
             style: TextStyle(color: BreathCareColors.textSecondary),
           ),
         ),
@@ -274,9 +277,11 @@ class _BrushingTimerDialogState extends State<BrushingTimerDialog> {
           TextButton(
             onPressed: _toggleStartPause,
             child: Text(
-              _isRunning
-                  ? 'Tạm dừng'
-                  : (_elapsedSeconds > 0 ? 'Tiếp tục' : 'Bắt đầu'),
+              context.tr(
+                _isRunning
+                    ? 'Tạm dừng'
+                    : (_elapsedSeconds > 0 ? 'Tiếp tục' : 'Bắt đầu'),
+              ),
               style: const TextStyle(
                 color: BreathCareColors.primaryDark,
                 fontWeight: FontWeight.bold,
@@ -297,8 +302,8 @@ class _BrushingTimerDialogState extends State<BrushingTimerDialog> {
                 ),
               );
             },
-            child: const Text(
-              'Lưu kết quả',
+            child: Text(
+              context.tr('Lưu kết quả'),
               style: TextStyle(
                 color: BreathCareColors.primary,
                 fontWeight: FontWeight.bold,

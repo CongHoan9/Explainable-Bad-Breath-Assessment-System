@@ -1,6 +1,7 @@
 import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
+import '../l10n/language.dart';
 import '../data/history/assessment_history_models.dart';
 import '../data/history/assessment_history_repository.dart';
 import '../model/questionnaire_models.dart';
@@ -20,10 +21,28 @@ enum _ConsultationTopic {
       .toLowerCase()
       .replaceFirst(RegExp(r'[?.!]+$'), '')
       .trim()) {
-    'kết quả' || 'kết quả gần nhất' || 'xem kết quả' => result,
-    'đi khám' || 'hướng dẫn đi khám' => visit,
-    'lịch tư vấn' || 'lịch chăm sóc' || 'lịch hẹn' => calendar,
-    'soạn tin' || 'soạn tin cho bác sĩ' || 'nhắn bác sĩ' => doctor,
+    'results' ||
+    'latest results' ||
+    'view results' ||
+    'kết quả' ||
+    'kết quả gần nhất' ||
+    'xem kết quả' => result,
+    'see a doctor' ||
+    'visit guide' ||
+    'đi khám' ||
+    'hướng dẫn đi khám' => visit,
+    'consultation calendar' ||
+    'care calendar' ||
+    'appointment' ||
+    'lịch tư vấn' ||
+    'lịch chăm sóc' ||
+    'lịch hẹn' => calendar,
+    'draft message' ||
+    'message a doctor' ||
+    'contact a doctor' ||
+    'soạn tin' ||
+    'soạn tin cho bác sĩ' ||
+    'nhắn bác sĩ' => doctor,
     _ => null,
   };
 }
@@ -34,6 +53,7 @@ class ConsultationConversation {
       <
         ({
           String text,
+          bool isTopic,
           _ConsultationTopic? topic,
           _SharedAssessment? assessment,
         })
@@ -44,11 +64,8 @@ class ConsultationConversation {
     _exchanges
       ..removeWhere((exchange) => exchange.assessment?.id == assessment.id)
       ..add((
-        text: [
-          'Kết quả phân tích',
-          if (personLabel != null && personLabel.isNotEmpty) personLabel,
-          assessment.summary,
-        ].join('\n'),
+        text: personLabel ?? '',
+        isTopic: false,
         topic: null,
         assessment: assessment,
       ));
@@ -169,6 +186,7 @@ class _BreathCareConsultationScreenState
     setState(
       () => widget.conversation._exchanges.add((
         text: text,
+        isTopic: topic != null,
         topic: topic ?? _ConsultationTopic.fromMessage(text),
         assessment: null,
       )),
@@ -199,19 +217,23 @@ class _BreathCareConsultationScreenState
       builder: (dialogContext) => StatefulBuilder(
         builder: (context, update) => AlertDialog(
           scrollable: true,
-          title: const Text('Soạn tin cho bác sĩ'),
+          title: Text(context.tr('Soạn tin cho bác sĩ')),
           content: Column(
             mainAxisSize: MainAxisSize.min,
             crossAxisAlignment: CrossAxisAlignment.stretch,
             children: [
-              const Text('Sao chép tin rồi gửi qua kênh liên hệ của bác sĩ.'),
+              Text(
+                context.tr('Sao chép tin rồi gửi qua kênh liên hệ của bác sĩ.'),
+              ),
               const SizedBox(height: 12),
               TextFormField(
                 initialValue: initialText,
                 decoration: InputDecoration(
-                  labelText: 'Nội dung tin',
+                  labelText: context.tr('Nội dung tin'),
                   border: const OutlineInputBorder(),
-                  errorText: copyFailed ? 'Chưa sao chép được tin nhắn.' : null,
+                  errorText: context.trOptional(
+                    copyFailed ? 'Chưa sao chép được tin nhắn.' : null,
+                  ),
                 ),
                 minLines: 3,
                 maxLines: 5,
@@ -227,7 +249,7 @@ class _BreathCareConsultationScreenState
           actions: [
             TextButton(
               onPressed: () => Navigator.of(dialogContext).pop(),
-              child: const Text('Đóng'),
+              child: Text(context.tr('Đóng')),
             ),
             FilledButton(
               onPressed: draft.isEmpty || copying
@@ -249,15 +271,16 @@ class _BreathCareConsultationScreenState
                         }
                       }
                     },
-              child: const Text('Sao chép'),
+              child: Text(context.tr('Sao chép')),
             ),
           ],
         ),
       ),
     );
     if (copied != true || !mounted) return;
-    ScaffoldMessenger.of(context)
-        .showSnackBar(const SnackBar(content: Text('Đã sao chép tin nhắn.')));
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(context.tr('Đã sao chép tin nhắn.'))),
+    );
   }
 
   @override
@@ -299,7 +322,15 @@ class _BreathCareConsultationScreenState
                         children: [
                           _MessageBubble(
                             width: bubbleWidth,
-                            text: exchange.text,
+                            text: exchange.assessment != null
+                                ? [
+                                    context.tr('Kết quả phân tích'),
+                                    if (exchange.text.isNotEmpty) exchange.text,
+                                    context.tr(exchange.assessment!.summary),
+                                  ].join('\n')
+                                : exchange.isTopic
+                                ? context.tr(exchange.text)
+                                : exchange.text,
                             fromUser: true,
                           ),
                           if (exchange.assessment case final assessment?)
@@ -307,8 +338,9 @@ class _BreathCareConsultationScreenState
                               width: bubbleWidth,
                               text: assessment.comments,
                               actionLabel: 'Soạn tin kèm kết quả',
-                              onAction: () =>
-                                  _composeDoctorNote(assessment.doctorDraft),
+                              onAction: () => _composeDoctorNote(
+                                context.tr(assessment.doctorDraft),
+                              ),
                             )
                           else
                             _reply(exchange.topic, bubbleWidth),
@@ -344,7 +376,7 @@ class _BreathCareConsultationScreenState
                   Padding(
                     padding: const EdgeInsets.only(right: 8),
                     child: ActionChip(
-                      label: Text(topic.label),
+                      label: Text(context.tr(topic.label)),
                       labelStyle: const TextStyle(
                         color: BreathCareColors.primaryDark,
                         fontSize: 11,
@@ -372,7 +404,7 @@ class _BreathCareConsultationScreenState
                     onSubmitted: (_) => _sendTyped(),
                     style: const TextStyle(fontSize: 13),
                     decoration: InputDecoration(
-                      hintText: 'Nhập tin nhắn',
+                      hintText: context.tr('Nhập tin nhắn'),
                       hintMaxLines: 1,
                       counterText: '',
                       filled: true,
@@ -400,7 +432,7 @@ class _BreathCareConsultationScreenState
                 ValueListenableBuilder(
                   valueListenable: _composer,
                   builder: (context, value, _) => IconButton.filled(
-                    tooltip: 'Gửi tin nhắn',
+                    tooltip: context.tr('Gửi tin nhắn'),
                     onPressed: value.text.trim().isEmpty ? null : _sendTyped,
                     icon: const Icon(Icons.send_rounded),
                     style: IconButton.styleFrom(
@@ -479,8 +511,9 @@ class _BreathCareConsultationScreenState
         }
         return _MessageBubble(
           width: width,
+          localized: true,
           text: [
-            latest.severityTitle,
+            context.tr(latest.severityTitle),
             if (latest.person case final person?) person.displayLabel,
             latest.formattedDate,
           ].join('\n'),
@@ -510,16 +543,16 @@ class _AssistantHeader extends StatelessWidget {
             child: Icon(Icons.support_agent_outlined),
           ),
           const SizedBox(width: 10),
-          const Expanded(
+          Expanded(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 Text(
-                  'Trợ lý BreathCare',
+                  context.tr('Trợ lý BreathCare'),
                   style: TextStyle(fontSize: 14, fontWeight: FontWeight.w700),
                 ),
                 Text(
-                  'Hỗ trợ theo chủ đề',
+                  context.tr('Hỗ trợ theo chủ đề'),
                   style: TextStyle(
                     fontSize: 10,
                     color: BreathCareColors.textSecondary,
@@ -530,7 +563,7 @@ class _AssistantHeader extends StatelessWidget {
           ),
           const SizedBox(width: 6),
           IconButton.filledTonal(
-            tooltip: 'Soạn tin cho bác sĩ',
+            tooltip: context.tr('Soạn tin cho bác sĩ'),
             onPressed: onComposeNote,
             icon: const Icon(Icons.edit_note_rounded),
           ),
@@ -544,6 +577,7 @@ class _MessageBubble extends StatelessWidget {
   const _MessageBubble({
     required this.width,
     required this.text,
+    this.localized = false,
     this.fromUser = false,
     this.actionLabel,
     this.onAction,
@@ -551,6 +585,7 @@ class _MessageBubble extends StatelessWidget {
 
   final double width;
   final String text;
+  final bool localized;
   final bool fromUser;
   final String? actionLabel;
   final VoidCallback? onAction;
@@ -577,9 +612,9 @@ class _MessageBubble extends StatelessWidget {
         mainAxisSize: MainAxisSize.min,
         children: [
           Semantics(
-            label: fromUser ? 'Bạn' : 'Trợ lý BreathCare',
+            label: context.tr(fromUser ? 'Bạn' : 'Trợ lý BreathCare'),
             child: Text(
-              text,
+              fromUser || localized ? text : context.tr(text),
               style: TextStyle(
                 fontSize: 13,
                 height: 1.35,
@@ -597,7 +632,10 @@ class _MessageBubble extends StatelessWidget {
                 minimumSize: const Size(48, 44),
                 padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 6),
               ),
-              child: Text(label, style: const TextStyle(fontSize: 12)),
+              child: Text(
+                context.tr(label),
+                style: const TextStyle(fontSize: 12),
+              ),
             ),
           ],
         ],

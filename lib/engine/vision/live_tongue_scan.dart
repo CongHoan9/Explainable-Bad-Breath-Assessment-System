@@ -142,9 +142,11 @@ LiveTongueStatus? livePhotoIssue(RgbImage frame, PixelBox box) {
   return null;
 }
 
-/// Cho tự chụp khi khung lưỡi ổn định ít nhất 800 ms qua ít nhất 4 mẫu.
+/// Cho tự chụp khi khung lưỡi ổn định ít nhất 500 ms qua ít nhất 4 mẫu.
 class LiveTongueGate {
   static const minimumConfidence = .80;
+  static const holdDuration = Duration(milliseconds: 500);
+  static const _minimumSamples = 4;
   static const maxSampleGap = Duration(milliseconds: 950);
   Rect? _anchor;
   Duration? _since;
@@ -154,8 +156,18 @@ class LiveTongueGate {
   double get progress => _since == null
       ? 0.0
       : math
-            .min((_last! - _since!).inMilliseconds / 800, (_samples - 1) / 3)
+            .min(
+              (_last! - _since!).inMicroseconds / holdDuration.inMicroseconds,
+              (_samples - 1) / (_minimumSamples - 1),
+            )
             .clamp(0.0, 1.0);
+
+  // Chia thời gian còn lại cho các mẫu cần kiểm tra, kể cả khi camera trả khung trễ.
+  Duration get nextStableScan {
+    final remaining = _since! + holdDuration - _last!;
+    if (remaining <= Duration.zero) return _last!;
+    return _last! + remaining ~/ math.max(1, _minimumSamples - _samples);
+  }
 
   void reset() {
     _anchor = null;

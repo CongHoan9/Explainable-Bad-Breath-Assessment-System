@@ -57,6 +57,10 @@ class MainActivity : FlutterActivity() {
             channel.setMethodCallHandler { call, result ->
                 try {
                     when (call.method) {
+                        "setLanguage" -> {
+                            CareReminderNotifications.setLanguage(this, call.argument<String>("language"))
+                            result.success(null)
+                        }
                         "selectAccount" -> {
                             CareReminderNotifications.selectAccount(
                                 this, call.argument<String>("accountId"),
