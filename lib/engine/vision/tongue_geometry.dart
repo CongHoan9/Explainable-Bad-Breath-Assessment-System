@@ -3,8 +3,7 @@ import 'dart:typed_data';
 
 import 'vision_types.dart';
 
-/// Splits the tongue along the directed base-to-tip axis.
-/// A–C are on the base half and D–F are on the tip half.
+/// Chia lưỡi theo trục cuống–chóp. A–C ở nửa sau, D–F ở nửa trước.
 class TongueGeometry {
   const TongueGeometry._();
 
@@ -17,8 +16,7 @@ class TongueGeometry {
     'F',
   ];
 
-  /// Use both ends of the posterior line, in either order. The projection
-  /// of the tip keeps the axis perpendicular even when the photo is rotated.
+  /// Chiếu chóp lên đường nối hai đầu rãnh để dựng trục vuông góc.
   static TongueLandmarks? fromPosteriorLine(
     PixelPoint first,
     PixelPoint second,
@@ -117,7 +115,7 @@ class TongueGeometry {
     final totals = Int32List(6);
     final coated = Int32List(6);
     final tMid = frame.middle;
-    // The separate image score still samples the posterior third.
+    // Điểm ảnh chỉ xét một phần ba sau lưỡi, hẹp hơn hàng A–C.
     final posteriorEnd = frame.start + (frame.end - frame.start) / 3;
     var posteriorTongue = 0;
     var posteriorCoating = 0;
@@ -164,7 +162,7 @@ class TongueGeometry {
       growable: false,
     );
 
-    // Tổng đếm theo pixel, tuyệt đối không average() sáu phần trăm.
+    // Tính độ phủ chung theo diện tích thực của từng vùng.
     return PartitionResult(
       grid: frame,
       regions: regions,
@@ -198,7 +196,7 @@ class TongueGeometry {
     return PixelBox(left: left, top: top, right: right, bottom: bottom);
   }
 
-  /// Largest connected component + fill enclosed holes as tongue body (not coating).
+  /// Giữ vùng liền khối khớp khung nhất và lấp lỗ bên trong bằng nhãn mô lưỡi.
   static TongueMasks clean(TongueMasks masks, {PixelBox? preferredBox}) {
     final w = masks.width;
     final h = masks.height;

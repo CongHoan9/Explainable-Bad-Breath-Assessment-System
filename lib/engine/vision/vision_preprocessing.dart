@@ -30,7 +30,7 @@ class PreparedTensor {
   const PreparedTensor({required this.values, required this.geometry});
 }
 
-/// Flattened 1D tensor preprocessing matching OpenCV INTER_AREA & PyTorch/ONNX contracts.
+/// Chuẩn bị ảnh đầu vào đúng kích thước và thứ tự kênh của mô hình.
 class VisionPreprocessing {
   const VisionPreprocessing._();
 
@@ -221,7 +221,7 @@ class VisionPreprocessing {
     outRgb[2] = _rint(sumB / weightSum).clamp(0, 255);
   }
 
-  /// Half-pixel bilinear unpad + resize (align_corners=false), argmax last.
+  /// Bỏ đệm, nội suy về ảnh gốc rồi mới chọn lớp có điểm cao nhất.
   static TongueMasks restoreLabels(
     TensorData output,
     LetterboxGeometry g, {
@@ -315,7 +315,7 @@ class VisionPreprocessing {
     return (RgbImage(width: b.width, height: b.height, pixels: pixels), b);
   }
 
-  /// Mild exposure correction for the IQA retry. Coating uses the source RGB.
+  /// Chỉ chỉnh sáng khi kiểm tra lại chất lượng. Bước đo rêu dùng màu gốc.
   static RgbImage balanceExposure(RgbImage image, double tongueBrightness) {
     final gain = (118 / math.max(1, tongueBrightness)).clamp(0.85, 1.2);
     if ((gain - 1).abs() < 0.08) return image;

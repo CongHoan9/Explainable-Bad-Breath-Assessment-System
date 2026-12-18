@@ -129,7 +129,7 @@ class _FullPhotoState extends State<_FullPhoto> {
     setState(() => _busy = true);
     String message;
     try {
-      // Keep the toolbar outside the exported viewport.
+      // Chỉ xuất vùng ảnh đang xem, không lấy thanh công cụ.
       final view =
           _viewport.currentContext!.findRenderObject() as RenderRepaintBoundary;
       final image = view.toImageSync(pixelRatio: 2048 / view.size.longestSide);

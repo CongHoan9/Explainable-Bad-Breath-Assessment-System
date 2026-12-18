@@ -27,6 +27,7 @@ class GoogleAccountProvider {
   );
   static Future<void>? _initialization;
 
+  /// Đăng nhập Google trên Android khi bản cài có Web Client ID.
   Future<GoogleAccountIdentity?> authenticate() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {
       throw const GoogleAccountException(
@@ -43,7 +44,7 @@ class GoogleAccountProvider {
       await (_initialization ??= signIn.initialize(
         serverClientId: _webClientId.trim(),
       ));
-      // Start an interactive chooser even when a different Google user signed in earlier.
+      // Luôn cho chọn lại tài khoản Google, kể cả khi đã có phiên trước.
       await signIn.signOut();
       final user = await signIn.authenticate();
       if (user.id.isEmpty ||

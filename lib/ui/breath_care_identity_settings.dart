@@ -5,6 +5,7 @@ import '../data/local_account_repository.dart';
 import '../model/assessment_person.dart';
 import 'breath_care_account_screen.dart';
 
+/// Cập nhật hồ sơ liên hệ mà không đổi thông tin đăng nhập.
 class BreathCarePersonalSettings extends StatefulWidget {
   const BreathCarePersonalSettings({
     super.key,
@@ -187,6 +188,7 @@ class _BreathCarePersonalSettingsState
   );
 }
 
+/// Quản lý danh sách thân nhân để chọn nhanh khi chụp hộ.
 class BreathCareFamilySettings extends StatefulWidget {
   const BreathCareFamilySettings({super.key});
 

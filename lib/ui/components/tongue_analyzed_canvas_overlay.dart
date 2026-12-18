@@ -44,6 +44,7 @@ class TongueAnalyzedCanvasOverlay extends StatefulWidget {
       _TongueAnalyzedCanvasOverlayState();
 }
 
+// Từng lớp có thể ẩn riêng khi xem hoặc xuất ảnh phân tích.
 enum _Layer {
   coating('Rêu lưỡi', Icons.grain),
   percent('Phần trăm độ phủ', Icons.percent),

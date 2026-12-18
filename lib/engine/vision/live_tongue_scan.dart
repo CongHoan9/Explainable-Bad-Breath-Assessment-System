@@ -4,11 +4,11 @@ import 'dart:ui';
 
 import 'package:camera/camera.dart';
 
+import 'tongue_model_adapters.dart';
 import 'vision_types.dart';
 
-/// Decodes a small sample of the camera frame for the RGB tongue detector.
-/// Sensor orientation applies only to live frames. JPEGs keep their photo
-/// orientation and use their own coordinates throughout analysis.
+/// Lấy mẫu khung hình camera và xoay theo hướng cảm biến.
+/// Ảnh JPEG dùng hệ tọa độ riêng của ảnh.
 RgbImage decodeLiveTongueFrame(CameraImage frame, {required int rotation}) {
   final format = frame.format.group;
   final bgra = format == ImageFormatGroup.bgra8888 && frame.planes.length == 1;
@@ -64,7 +64,7 @@ RgbImage decodeLiveTongueFrame(CameraImage frame, {required int rotation}) {
   return RgbImage(width: width, height: height, pixels: pixels);
 }
 
-/// Uses centered cover framing, also used to lay out the camera preview.
+/// Căn giữa và phủ kín khung như phần xem trước camera.
 Rect liveTongueBox(
   Detection detection,
   Size image,
@@ -94,15 +94,68 @@ Rect liveTongueGuide(Size viewport) => Rect.fromCenter(
   height: math.min(328, viewport.height * .84),
 );
 
-enum LiveTongueStatus { searching, align, closer, steady, capture }
+enum LiveTongueStatus {
+  searching,
+  align,
+  closer,
+  farther,
+  moving,
+  dark,
+  bright,
+  glare,
+  blurry,
+  steady,
+  capture,
+}
 
+/// Kiểm tra phần giữa bề mặt lưỡi để hạn chế ảnh hưởng của nền.
+LiveTongueStatus? livePhotoIssue(RgbImage frame, PixelBox box) {
+  final left = (box.left + box.width ~/ 6).clamp(0, frame.width);
+  final top = (box.top + box.height ~/ 6).clamp(0, frame.height);
+  final w = (box.right - box.width ~/ 6).clamp(left, frame.width) - left;
+  final h = (box.bottom - box.height ~/ 6).clamp(top, frame.height) - top;
+  if (w < 16 || h < 16) return LiveTongueStatus.closer;
+  final pixels = Int32List(w * h);
+  for (var y = 0; y < h; y++) {
+    pixels.setRange(
+      y * w,
+      (y + 1) * w,
+      frame.pixels,
+      (top + y) * frame.width + left,
+    );
+  }
+  final f = TechnicalPhotoQuality.features(
+    RgbImage(width: w, height: h, pixels: pixels),
+  );
+  if (f['dark_fraction']! > TechnicalPhotoQuality.maxDarkFraction) {
+    return LiveTongueStatus.dark;
+  }
+  if (f['bright_fraction']! > TechnicalPhotoQuality.maxBrightFraction) {
+    return LiveTongueStatus.bright;
+  }
+  if (f['highlight_fraction']! > TechnicalPhotoQuality.maxHighlightFraction) {
+    return LiveTongueStatus.glare;
+  }
+  if (f['blur_laplacian']! < TechnicalPhotoQuality.minSharpness) {
+    return LiveTongueStatus.blurry;
+  }
+  return null;
+}
+
+/// Cho tự chụp khi khung lưỡi ổn định ít nhất 800 ms qua ít nhất 4 mẫu.
 class LiveTongueGate {
-  static const minimumConfidence = .50;
+  static const minimumConfidence = .80;
   static const maxSampleGap = Duration(milliseconds: 950);
   Rect? _anchor;
   Duration? _since;
   Duration? _last;
   int _samples = 0;
+
+  double get progress => _since == null
+      ? 0.0
+      : math
+            .min((_last! - _since!).inMilliseconds / 800, (_samples - 1) / 3)
+            .clamp(0.0, 1.0);
 
   void reset() {
     _anchor = null;
@@ -125,18 +178,17 @@ class LiveTongueGate {
     final detectedBox = box!;
 
     final anchor = _anchor;
-    if (anchor == null ||
-        time - _last! > maxSampleGap ||
-        _iou(anchor, detectedBox) < .76) {
+    final stale = _last == null || time - _last! > maxSampleGap;
+    final moved = !stale && anchor != null && _iou(anchor, detectedBox) < .76;
+    if (anchor == null || stale || moved) {
       _anchor = detectedBox;
       _since = time;
       _samples = 0;
     }
     _last = time;
     _samples++;
-    return _samples >= 3 && time - _since! >= const Duration(milliseconds: 450)
-        ? LiveTongueStatus.capture
-        : LiveTongueStatus.steady;
+    if (moved) return LiveTongueStatus.moving;
+    return progress >= 1 ? LiveTongueStatus.capture : LiveTongueStatus.steady;
   }
 
   LiveTongueStatus confirmSurface(Rect? box, Rect guide, double confidence) {
@@ -157,11 +209,17 @@ class LiveTongueGate {
         confidence < minimumConfidence) {
       return LiveTongueStatus.searching;
     }
+    if (box.height > guide.height * .90 || box.width > guide.width * .95) {
+      return LiveTongueStatus.farther;
+    }
     final safe = guide.deflate(5);
-    if (!safe.contains(box.topLeft) || !safe.contains(box.bottomRight)) {
+    if ((box.center.dx - guide.center.dx).abs() > guide.width * .10 ||
+        (box.center.dy - guide.center.dy).abs() > guide.height * .10 ||
+        !safe.contains(box.topLeft) ||
+        !safe.contains(box.bottomRight)) {
       return LiveTongueStatus.align;
     }
-    if (box.height < guide.height * .54 || box.width < guide.width * .26) {
+    if (box.height < guide.height * .60 || box.width < guide.width * .26) {
       return LiveTongueStatus.closer;
     }
     return null;

@@ -258,7 +258,7 @@ class CareReminder {
   String get formattedTime =>
       '${hour.toString().padLeft(2, '0')}:${minute.toString().padLeft(2, '0')}';
 
-  /// An interval of zero denotes a dated appointment that does not repeat.
+  /// Chu kỳ bằng 0 biểu thị lịch hẹn một lần vào ngày cụ thể.
   bool get isAppointment => intervalDays == 0;
 
   String? get formattedTargetDuration {

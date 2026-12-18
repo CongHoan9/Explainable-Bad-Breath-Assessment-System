@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'vision_types.dart';
 
-/// Color evidence supplies positive and negative points to MobileSAM.
+/// Chọn điểm gợi ý có và không có rêu cho MobileSAM từ màu ảnh.
 class LiteRtCoatingPrompts {
   final int width;
   final Uint8List tongue;
@@ -28,8 +28,10 @@ class LiteRtCoatingPrompts {
         : math.pow((value + 0.055) / 1.055, 2.4).toDouble();
   });
 
+  /// Trả về null khi thiếu mô tham chiếu hoặc điểm nghi có rêu.
   static LiteRtCoatingPrompts? fromCrop(RgbImage image, Uint8List tongue) {
     final count = tongue.length;
+    // Tách độ sáng và hai trục màu Lab để nhận biết vùng lóa.
     final light = Float32List(count);
     final red = Float32List(count);
     final yellow = Float32List(count);
@@ -61,6 +63,7 @@ class LiteRtCoatingPrompts {
       seen += histogram[++bin];
     }
 
+    // Lấy màu nền từ phần mô đỏ, đủ sáng trên chính ảnh này.
     final tissue = Uint8List(count);
     var refL = 0.0;
     var refA = 0.0;
@@ -87,6 +90,7 @@ class LiteRtCoatingPrompts {
     refA /= refCount;
     refB /= refCount;
     final refChroma = math.sqrt(refA * refA + refB * refB) - 2;
+    // Tìm vùng ít đỏ và khác màu rõ so với mô tham chiếu.
     final evidence = Uint8List(count);
     for (var i = 0; i < count; i++) {
       if (glare[i] != 0 || light[i] <= 17 || light[i] >= 93) continue;
@@ -117,7 +121,7 @@ class LiteRtCoatingPrompts {
     );
   }
 
-  /// An isolated unsupported pixel can fill a gap between supported neighbors.
+  /// Chấp nhận khe hở một điểm ảnh giữa hai điểm nghi có rêu.
   bool supports(int index) {
     if (evidence[index] != 0) return true;
     final x = index % width;
@@ -138,6 +142,7 @@ class LiteRtCoatingPrompts {
       ? math.pow(value, 1 / 3).toDouble()
       : 7.787 * value + 16 / 116;
 
+  // Chọn các điểm cách xa nhau và tránh sát biên vùng.
   static List<int> _sampleInterior(
     Uint8List mask,
     int width,
@@ -185,7 +190,7 @@ class LiteRtCoatingPrompts {
     return selected;
   }
 
-  /// Ranks the three multimask candidates using the points, tissue and glare.
+  /// Ưu tiên mặt nạ khớp điểm gợi ý, ít lóa và ít tràn ra ngoài lưỡi.
   int? select(Uint8List masks, Float32List scores) {
     final count = tongue.length;
     int? best;

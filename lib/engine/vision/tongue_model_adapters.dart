@@ -21,6 +21,7 @@ class Yolo11nTongueDetector implements TongueDetector {
   Future<Detection?> detect(
     RgbImage image, {
     bool Function(Detection)? preferred,
+    double? candidateThreshold,
   }) async {
     final input = VisionPreprocessing.letterbox(
       image,
@@ -32,7 +33,11 @@ class Yolo11nTongueDetector implements TongueDetector {
       input.values,
       Int32List.fromList(<int>[1, 3, size, size]),
     );
-    final detections = decode(result, input.geometry, confidence);
+    final detections = decode(
+      result,
+      input.geometry,
+      candidateThreshold ?? confidence,
+    );
     final kept = suppress(detections, iou);
     if (preferred != null) {
       for (final detection in kept) {
@@ -265,7 +270,7 @@ class MobileNetV3SmallTongueQuality implements TongueImageQuality {
   void close() => runner.close();
 }
 
-/// Scalar QC; identical formulas to Kotlin/Python TechnicalPhotoQuality.
+/// Đo chất lượng ảnh theo cùng công thức với bản Kotlin và Python.
 class TechnicalPhotoQuality {
   const TechnicalPhotoQuality._();
 
@@ -457,7 +462,7 @@ class MobileUNetSegmenter implements TongueSegmenter {
   void close() => runner.close();
 }
 
-/// Binary tongue verification only (stable two-class softmax).
+/// Phân biệt ảnh có lưỡi và không có lưỡi bằng hai xác suất.
 class MobileNetV3SmallTongueVerifier implements TongueImageQuality {
   final TensorRunner runner;
   final double threshold;
@@ -524,8 +529,7 @@ class MobileNetV3SmallTongueVerifier implements TongueImageQuality {
   void close() => runner.close();
 }
 
-/// 8-class automated IQA model based on MobileNetV3-Small (available_labels_001 run).
-/// Evaluates multi-label Sigmoid predictions against calibrated thresholds.
+/// MobileNetV3 kiểm tra tám nhãn chất lượng ảnh theo ngưỡng riêng.
 class MobileNetV3AutoQuality implements TongueImageQuality {
   final TensorRunner runner;
   final List<double> thresholds;

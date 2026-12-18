@@ -64,6 +64,7 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
     super.dispose();
   }
 
+  // Đặt lại thông tin và xác nhận khi chuyển giữa chính chủ và chụp hộ.
   void _changePerson(bool isSelf) {
     if (_isSelf == isSelf) return;
     setState(() {
@@ -81,6 +82,7 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
     });
   }
 
+  // Giữ mã thân nhân để nhận ra cùng một người ở lần sau.
   void _selectRelative(String? id) {
     final member = widget.profile?.familyMembers
         .where((member) => member.id == id)
@@ -99,6 +101,7 @@ class _BreathCarePersonScreenState extends State<BreathCarePersonScreen> {
     });
   }
 
+  // Xác nhận người trong ảnh trước khi chọn bộ câu hỏi.
   Future<void> _save() async {
     if (_saving || !_form.currentState!.validate()) return;
     if (!_confirmed) return;

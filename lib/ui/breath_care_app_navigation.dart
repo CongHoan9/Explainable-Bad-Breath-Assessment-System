@@ -34,7 +34,7 @@ import 'components/screen_entrance.dart';
 import 'components/guided_tour_overlay.dart';
 import 'theme/breath_care_theme.dart';
 
-/// Định nghĩa các màn hình trong luồng khám bệnh BreathCare
+/// Các màn hình sau bước giới thiệu và chọn tài khoản.
 enum AppScreenState {
   home,
   camera,
@@ -56,7 +56,7 @@ enum AppScreenState {
   about,
 }
 
-/// Bộ điều phối luồng điều hướng ứng dụng BreathCare (Flutter/Dart)
+/// Điều hướng và giữ dữ liệu của lượt đánh giá đang thực hiện.
 class BreathCareAppNavigation extends StatefulWidget {
   const BreathCareAppNavigation({
     super.key,
@@ -133,6 +133,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
   int _screenVisit = 0;
   AssessmentPerson? _assessmentPerson;
   QuestionnaireCycle? _visitCycle;
+  // Dùng 13 câu khi còn trong chu kỳ, 17 câu khi đến hạn đánh giá đầy đủ.
   List<Question> get _visitQuestions => _visitCycle?.previous == null
       ? WeightedQuestionnaire.questions
       : WeightedQuestionnaire.followUpQuestions;
@@ -198,6 +199,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     unawaited(_positionGuide());
   }
 
+  // Đo lại vị trí nút hướng dẫn sau khi giao diện thay đổi.
   Future<void> _positionGuide() async {
     final request = ++_guideLayoutRequest;
     bool current() => mounted && _guideActive && request == _guideLayoutRequest;
@@ -277,6 +279,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     }
   }
 
+  // Khách chỉ được mở các màn hình không cần dữ liệu cá nhân.
   bool _requiresAccount(AppScreenState screen) => switch (screen) {
     AppScreenState.home ||
     AppScreenState.consultation ||
@@ -384,6 +387,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
       unawaited(_loadGuideOffer());
     }
     _notificationState = const CareNotificationState();
+    // Đổi tài khoản thì bắt đầu cuộc trò chuyện mới.
     if (oldWidget.account?.storageId != widget.account?.storageId) {
       _consultationConversation = ConsultationConversation();
       if (oldWidget.account != null) _navigate(AppScreenState.home);
@@ -397,7 +401,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     final state = await CareNotificationService.state();
     if (!mounted || account != widget.account) return;
     setState(() => _notificationState = state);
-    // Opening a system reminder must not interrupt a capture or assessment.
+    // Tránh mở thông báo giữa lúc người dùng đang đánh giá.
     bool canOpen() =>
         !_savingAssessment &&
         !_signingOut &&
@@ -531,7 +535,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
       return false;
     }
     if (event is ScrollStartNotification) _scrollDistance = 0;
-    // Ignore automatic scrolling, inertia and overscroll bounce.
+    // Chỉ đổi trạng thái thanh dưới khi người dùng chủ động cuộn.
     if (event is! ScrollUpdateNotification ||
         event.dragDetails == null ||
         metrics.outOfRange) {
@@ -587,7 +591,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
               curve: Curves.easeOutCubic,
               child: child,
               builder: (context, progress, bar) {
-                // Keep the home scroll extent stable while the bar moves.
+                // Giữ nguyên chiều cao vùng cuộn khi thanh dưới di chuyển.
                 return Transform.translate(
                   offset: Offset(0, (1 - progress) * bottomClearance),
                   child: FractionalTranslation(
@@ -603,6 +607,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     );
   }
 
+  // Phân tích rêu khi làm bảng hỏi và bỏ kết quả nếu người dùng đã đổi ảnh.
   Future<void> _startCoatingAnalysis() async {
     final capture = _recognizedTongueCapture;
     if (capture == null || _isAnalyzingCoating) return;
@@ -625,7 +630,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
       analyzed = outcome.capture;
       retakeReason = outcome.retakeReason;
     } catch (_) {
-      // Keep the recognized photo available for a retry.
+      // Giữ ảnh đã nhận diện để có thể thử lại.
     }
     if (!isCurrent()) {
       analyzed?.dispose();
@@ -640,6 +645,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     if (analyzed != null) capture.dispose();
   }
 
+  // Kiểm tra đủ dữ liệu, tính điểm và lưu thành công trước khi mở kết quả.
   Future<void> _handleQuizComplete(
     Map<String, Set<String>> userAnswers, {
     Map<String, String> userDetails = const <String, String>{},
@@ -692,7 +698,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
       } else {
         throw StateError('Assessment storage unavailable');
       }
-      // A guest assessment must never change the owner's care reminders.
+      // Lượt chụp hộ không thay đổi lịch nhắc của chủ tài khoản.
       if (person.isSelf) {
         unawaited(_syncOwnCare(evaluatedResult, userAnswers, questions));
       }
@@ -769,6 +775,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     }
   }
 
+  // Mở kết quả hoặc tư vấn theo đúng mã lượt đã chọn.
   Future<void> _openHistoryItem(
     AssessmentHistorySummary summary, {
     bool consultation = false,
@@ -816,13 +823,13 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
         try {
           photo = await _decodePng(media.photoPng);
         } catch (_) {
-          // The saved scores remain accessible if the photo is damaged.
+          // Vẫn cho xem điểm nếu ảnh lưu bị hỏng.
         }
         if (photo != null && media.overlayPng != null) {
           try {
             overlay = await _decodePng(media.overlayPng!);
           } catch (_) {
-            // The saved photo remains usable when its optional overlay is damaged.
+            // Vẫn hiển thị ảnh gốc nếu lớp rêu bị hỏng.
           }
         }
       }
@@ -890,6 +897,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     }
   }
 
+  // Chuyển lượt đang xem sang trợ lý, kể cả khi đó là lượt cũ.
   Future<void> _openAssessmentChat() async {
     final result = _currentResult;
     if (result == null || _openingAssessmentChat) return;
@@ -1184,6 +1192,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     ),
   );
 
+  // Nối thao tác của từng màn hình với bước tiếp theo.
   Widget _buildCurrentScreen() {
     switch (_currentScreen) {
       case AppScreenState.home:

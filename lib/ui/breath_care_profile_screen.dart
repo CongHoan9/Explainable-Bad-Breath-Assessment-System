@@ -17,6 +17,7 @@ import 'theme/breath_care_theme.dart';
 
 enum BreathCareProfileSection { dailyCare, application, reminders }
 
+/// Dùng chung cho chăm sóc hằng ngày, lịch nhắc và cài đặt ứng dụng.
 class BreathCareProfileScreen extends StatefulWidget {
   final LocalAccount? account;
   final BreathCareProfileSection section;
@@ -62,6 +63,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
         .toList();
   }
 
+  // Tách lịch hẹn một lần khỏi danh sách nhắc chăm sóc định kỳ.
   Future<void> _syncFromDatabase() async {
     if (!BreathCareDatabase.instance.isOpen) return;
     if (mounted) setState(() => _isLoading = true);
@@ -135,6 +137,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
     }
   }
 
+  // Ghi thời lượng thực tế, kể cả khi người dùng dừng trước mục tiêu.
   Future<void> _openBrushingTimer() async {
     final targetSec = _profile?.targetBrushDurationSec ?? 120;
     final res = await BrushingTimerDialog.show(
@@ -398,6 +401,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
     descController.dispose();
   }
 
+  // Thao tác này đặt lại cả hồ sơ và lịch chăm sóc của tài khoản.
   void _showDeleteConfirmDialog() {
     showDialog<void>(
       context: context,
@@ -445,6 +449,7 @@ class _BreathCareProfileScreenState extends State<BreathCareProfileScreen> {
     );
   }
 
+  // Lưu bản sao JSON trong thư mục nội bộ của ứng dụng.
   Future<void> _handleExportData() async {
     final database = BreathCareDatabase.instance;
     String? filename;

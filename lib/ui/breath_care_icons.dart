@@ -4,7 +4,7 @@ import 'package:material_ui/material_ui.dart';
 
 import 'theme/breath_care_theme.dart';
 
-/// Custom lightweight vector icons matching the Lucide icon styles from BreathCare.
+/// Bộ biểu tượng vẽ trực tiếp bằng Flutter cho các màn hình BreathCare.
 enum BreathCareIconType {
   menu,
   bell,

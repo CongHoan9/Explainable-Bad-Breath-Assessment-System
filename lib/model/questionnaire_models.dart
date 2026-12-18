@@ -3,17 +3,9 @@ import 'dart:typed_data';
 import 'tongue_coating_color.dart';
 export 'tongue_coating_color.dart';
 
-/// =========================================================================
-/// BỘ MÔ HÌNH DỮ LIỆU TẦNG SÂU (MODELS PHILOSOPHY & STOCKFISH SPECIFICATION)
-/// =========================================================================
-/// Tuân thủ:
-/// - docs/Gemini.md: Zero-Cost Abstraction với `extension type`, `@pragma('vm:prefer-inline')`,
-///   Lookup Tables (LUT) thay thế rẽ nhánh, dữ liệu phẳng `TypedData`.
-/// - docs/note.txt & Đề cương: Bộ câu hỏi struct/class có trọng số, số câu tối đa,
-///   6 vùng giải phẫu lưỡi WTCI, phân tích nguyên nhân đa yếu tố, hướng dẫn chải lưỡi.
+// Các kiểu dữ liệu dùng chung cho ảnh, bảng hỏi và kết quả đánh giá.
 
-/// Zero-Cost Abstraction bọc trực tiếp trên Float32List phẳng [baseX, baseY, tipX, tipY]
-/// Hoàn toàn không cấp phát object trên Heap trong vòng lặp 60 FPS (Chuẩn Gemini.md Mục 5).
+/// Đọc và ghi tọa độ cuống, chóp trực tiếp trên cùng bộ đệm.
 extension type const LandmarkView(Float32List buffer) {
   @pragma('vm:prefer-inline')
   double get baseX => buffer[0];
@@ -40,7 +32,7 @@ extension type const LandmarkView(Float32List buffer) {
   }
 }
 
-/// Zero-Cost Abstraction cho bộ đệm ảnh phẳng 1D ARGB8888
+/// Truy cập điểm ảnh ARGB trong bộ đệm một chiều.
 extension type const FlatArgbBuffer(Int32List pixels) {
   @pragma('vm:prefer-inline')
   int pixelAt(int x, int y, int width) => pixels[(y * width) + x];
@@ -355,6 +347,7 @@ class FullAssessmentResult {
   final String? previousAssessmentId;
   final double? baselinePosteriorCoverage;
   bool get isFollowUp => previousAssessmentId != null;
+  /// Chỉ tính tổng khi có điểm ảnh và đang làm lượt đánh giá đầy đủ.
   int? get weightedTotal => isFollowUp || imageRiskScore == null
       ? null
       : (imageRiskScore! + oralRiskScore + extraOralRiskScore).round();

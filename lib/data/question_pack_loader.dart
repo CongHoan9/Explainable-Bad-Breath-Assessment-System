@@ -16,14 +16,7 @@ class ValidationReport {
   });
 }
 
-/// =========================================================================
-/// BỘ PHÂN TÍCH VÀ NẠP GÓI CÂU HỎI ĐỘNG (DYNAMIC QUESTION PACK LOADER)
-/// =========================================================================
-/// - Đọc và chuyển hóa dữ liệu JSON thành các thực thể Struct/Class tầng sâu.
-/// - Hỗ trợ cả định dạng JSON tối giản:
-///   [ { "cauhoi": "", "luachon": [ { "noidung": "", "trongso": "" } ] } ]
-///   lẫn định dạng lâm sàng mở rộng (nhóm, trọng số câu hỏi, số câu tối đa, tag).
-/// - Parser thuần Dart siêu nhẹ, không phụ thuộc thư viện bên ngoài.
+/// Đọc gói câu hỏi JSON dạng đơn giản hoặc có thêm nhóm và trọng số.
 class QuestionPackLoader {
   const QuestionPackLoader._();
 

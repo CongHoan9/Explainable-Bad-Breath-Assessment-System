@@ -125,13 +125,7 @@ class EvaluationResult {
   }
 }
 
-/// =========================================================================
-/// MÔ HÌNH AI SIÊU NHẸ ĐÁNH GIÁ VỊ TRÍ, CHIỀU & ĐỘ BAO QUÁT LƯỠI
-/// (ULTRA-LIGHTWEIGHT POST-CAPTURE TONGUE AI MODEL - STOCKFISH ZERO-ALLOCATION)
-/// =========================================================================
-/// Tuân thủ docs/Gemini.md:
-/// - Cấp phát tĩnh 1 lần (Pre-allocation Arena Pattern) cho bộ đệm 192x192.
-/// - Mảng phẳng 1D (`Int32List`), `@pragma('vm:prefer-inline')`, không cấp phát rác GC.
+/// Kiểm tra hướng, vị trí và độ đầy đủ của lưỡi trên ảnh đã thu nhỏ.
 class LightweightTongueQualityModel {
   const LightweightTongueQualityModel._();
 

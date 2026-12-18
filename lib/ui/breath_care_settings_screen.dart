@@ -3,6 +3,7 @@ import 'package:material_ui/material_ui.dart';
 import '../data/care_notification_service.dart';
 import 'theme/breath_care_theme.dart';
 
+/// Chuẩn hóa cỡ chữ theo bước 0,1 và đọc lại lựa chọn từ bản cũ.
 class BreathCareTextSize {
   const BreathCareTextSize._();
 
@@ -78,6 +79,7 @@ class BreathCareSettingsScreen extends StatelessWidget {
   }
 }
 
+/// Quản lý quyền hệ thống, rung và các nhóm thông báo trong ứng dụng.
 class BreathCareNotificationSettingsScreen extends StatefulWidget {
   const BreathCareNotificationSettingsScreen({
     super.key,

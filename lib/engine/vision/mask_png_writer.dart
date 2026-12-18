@@ -1,7 +1,7 @@
 import 'dart:io';
 import 'dart:typed_data';
 
-/// Single-channel 8-bit grayscale PNG encoder; class IDs survive Pillow/OpenCV round trips.
+/// Lưu mặt nạ PNG 8 bit, mỗi điểm ảnh giữ nguyên mã lớp.
 class MaskPngWriter {
   const MaskPngWriter._();
 
@@ -19,6 +19,7 @@ class MaskPngWriter {
     return table;
   }
 
+  // PNG tính CRC trên tên khối và dữ liệu, bỏ qua trường độ dài.
   static int _crc32(Uint8List typeBytes, Uint8List data) {
     var crc = 0xFFFFFFFF;
     for (var i = 0; i < typeBytes.length; i++) {
@@ -61,6 +62,7 @@ class MaskPngWriter {
       ..setUint8(12, 0);
     writeChunk('IHDR', ihdr.buffer.asUint8List());
 
+    // Mỗi hàng có thêm một byte đầu để chỉ kiểu lọc PNG.
     final rawScanlines = Uint8List(height * (width + 1));
     for (var y = 0; y < height; y++) {
       final dst = y * (width + 1);

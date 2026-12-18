@@ -109,6 +109,7 @@ class LocalAccountRepository {
   final FlutterSecureStorage _storage;
   final GoogleAccountProvider _google;
 
+  /// Chỉ khôi phục tài khoản đang hoạt động trên thiết bị.
   Future<LocalAccount?> restoreSession() => _serialize(() async {
     final data = await _read();
     final key = data['session'] as String?;
@@ -262,6 +263,7 @@ class LocalAccountRepository {
     return base64UrlEncode(List<int>.generate(24, (_) => random.nextInt(256)));
   }
 
+  // Xếp hàng các thao tác để tránh ghi đè khi nhiều yêu cầu đến cùng lúc.
   Future<T> _serialize<T>(Future<T> Function() operation) {
     final next = _pending.then((_) => operation());
     _pending = next.then<void>((_) {}, onError: (Object _, StackTrace _) {});
@@ -307,6 +309,7 @@ class LocalAccountRepository {
   }
 }
 
+// Dùng PBKDF2 với muối riêng để kiểm tra mật khẩu khi đăng nhập.
 Future<List<int>> _derivePasswordHash((String, List<int>) input) async {
   final (password, salt) = input;
   final key = await Pbkdf2.hmacSha256(

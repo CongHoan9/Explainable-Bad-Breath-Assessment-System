@@ -55,6 +55,7 @@ class _BreathCareSignInScreenState extends State<BreathCareSignInScreen> {
     if (account != null && mounted) await _authenticate(() async => account);
   }
 
+  // Xử lý chung kết quả đăng nhập bằng mật khẩu và Google.
   Future<void> _authenticate(Future<LocalAccount?> Function() request) async {
     if (_busy) return;
     FocusScope.of(context).unfocus();

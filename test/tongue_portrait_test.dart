@@ -31,6 +31,63 @@ ui.Image sample(int w, int h, {bool overlay = false}) {
 
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
+  test(
+    'Off-center contour stays centered and reversible after rotation and crop',
+    () {
+      const axis = TongueLandmarks(
+        base: PixelPoint(80, 30),
+        tip: PixelPoint(130, 180),
+        confirmed: true,
+      );
+      const contour = [
+        NormalizedPoint(.1, .1),
+        NormalizedPoint(.3, .1),
+        NormalizedPoint(.4, .6),
+        NormalizedPoint(.2, .6),
+      ];
+      final view = TonguePortrait.along(400, 300, axis, contour: contour);
+      final points = view.line(contour);
+      expect(view.width, lessThan(400));
+      expect(
+        view.project(axis.base).x,
+        closeTo(view.project(axis.tip).x, 1e-7),
+      );
+      for (final values in [points.map((p) => p.x), points.map((p) => p.y)]) {
+        expect(
+          values.reduce(math.min) + values.reduce(math.max),
+          closeTo(1, 1e-7),
+        );
+        expect(values.reduce(math.min), greaterThan(0));
+      }
+      expect(view.inverse(points.first).x, closeTo(40, 1e-7));
+      expect(view.inverse(points.first).y, closeTo(30, 1e-7));
+    },
+  );
+
+  test('Automatic direction requires a clear taper', () {
+    TongueMasks mask(bool tapered) {
+      final labels = Uint8List(100 * 120);
+      for (var y = 10; y < 110; y++) {
+        final half = tapered ? 35 - y ~/ 4 : 25;
+        labels.fillRange(y * 100 + 50 - half, y * 100 + 50 + half, 1);
+      }
+      return TongueMasks(width: 100, height: 120, labels: labels);
+    }
+
+    expect(
+      TongueMaskVisualizer.estimatePortraitLandmarks(
+        mask(false),
+        requireDirection: true,
+      ),
+      isNull,
+    );
+    final axis = TongueMaskVisualizer.estimatePortraitLandmarks(
+      mask(true),
+      requireDirection: true,
+    )!;
+    expect(axis.tip.y, greaterThan(axis.base.y));
+  });
+
   test('every integer angle on portrait, landscape and square inputs is upright and reversible', () {
     for (final (w, h) in [(800, 320), (320, 800), (512, 512)]) {
       for (var degree = 0; degree < 360; degree++) {

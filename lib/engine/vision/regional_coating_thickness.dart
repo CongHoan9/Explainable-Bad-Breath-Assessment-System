@@ -7,7 +7,7 @@ import '../../model/questionnaire_models.dart';
 import 'vision_preprocessing.dart';
 import 'vision_types.dart';
 
-/// Estimates thickness from each visible region using the image-level classifier.
+/// Cắt từng vùng nhìn thấy để ước tính độ dày bằng mô hình phân loại ảnh.
 class RegionalCoatingThickness {
   static const assetPath =
       'assets/models/research/tongue_coating_thickness_v1.onnx';

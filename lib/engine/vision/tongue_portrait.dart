@@ -4,11 +4,11 @@ import 'dart:ui' as ui;
 import '../../model/questionnaire_models.dart';
 import 'vision_types.dart';
 
-/// One rigid transform for the photo, coating, guides and inverse touch mapping.
-/// Coordinates are in decoded source pixels until the final normalization.
+/// Dùng chung phép biến đổi cho ảnh, lớp rêu, lưới và điểm chạm.
 class TonguePortrait {
   final int sourceWidth, sourceHeight, width, height;
   final double angle;
+  final double offsetX, offsetY;
   late final double _cos = math.cos(angle);
   late final double _sin = math.sin(angle);
 
@@ -17,16 +17,42 @@ class TonguePortrait {
     this.sourceHeight,
     this.width,
     this.height,
-    this.angle,
-  );
+    this.angle, [
+    this.offsetX = 0,
+    this.offsetY = 0,
+  ]);
 
-  factory TonguePortrait.along(int width, int height, TongueLandmarks axis) {
+  factory TonguePortrait.along(
+    int width,
+    int height,
+    TongueLandmarks axis, {
+    List<NormalizedPoint> contour = const [],
+  }) {
     final dx = axis.tip.x - axis.base.x;
     final dy = axis.tip.y - axis.base.y;
     if (!dx.isFinite || !dy.isFinite || dx * dx + dy * dy < 4) {
       throw ArgumentError('Cần hai mốc cuống và đầu lưỡi khác nhau.');
     }
-    return TonguePortrait.rotate(width, height, math.atan2(dx, dy));
+    final full = TonguePortrait.rotate(width, height, math.atan2(dx, dy));
+    if (contour.length < 3) return full;
+    // Cắt mọi lớp theo cùng một khung sau khi xoay.
+    final points = full.line(contour);
+    final xs = points.map((p) => (p.x - .5) * full.width);
+    final ys = points.map((p) => (p.y - .5) * full.height);
+    final left = xs.reduce(math.min), right = xs.reduce(math.max);
+    final top = ys.reduce(math.min), bottom = ys.reduce(math.max);
+    if (!(right > left && bottom > top)) return full;
+    final w = ((right - left) * 1.24).ceil();
+    final h = math.max(((bottom - top) * 1.24).ceil(), (w * 1.12).ceil());
+    return TonguePortrait._(
+      width,
+      height,
+      w,
+      h,
+      full.angle,
+      (left + right) / 2,
+      (top + bottom) / 2,
+    );
   }
 
   factory TonguePortrait.rotate(
@@ -42,7 +68,7 @@ class TonguePortrait {
     final c = math.cos(angle).abs(), s = math.sin(angle).abs();
     final width = (w * c + h * s - 1e-8).ceil();
     final rotatedHeight = (h * c + w * s - 1e-8).ceil();
-    // Add a border rather than stretching the tongue or clipping either side.
+    // Thêm viền để giữ đúng tỷ lệ và tránh cắt hai bên lưỡi.
     final height = portrait
         ? math.max(rotatedHeight, (width * 1.12).ceil())
         : rotatedHeight;
@@ -81,12 +107,16 @@ class TonguePortrait {
   }
 
   bool get unchanged =>
-      angle == 0 && sourceWidth == width && sourceHeight == height;
+      angle == 0 &&
+      offsetX == 0 &&
+      offsetY == 0 &&
+      sourceWidth == width &&
+      sourceHeight == height;
   NormalizedPoint project(PixelPoint p) {
     final x = p.x - sourceWidth / 2, y = p.y - sourceHeight / 2;
     return NormalizedPoint(
-      .5 + (x * _cos - y * _sin) / width,
-      .5 + (x * _sin + y * _cos) / height,
+      .5 + (x * _cos - y * _sin - offsetX) / width,
+      .5 + (x * _sin + y * _cos - offsetY) / height,
     );
   }
 
@@ -94,7 +124,7 @@ class TonguePortrait {
       project(PixelPoint(p.x * sourceWidth, p.y * sourceHeight));
 
   PixelPoint inverse(NormalizedPoint p) {
-    final x = (p.x - .5) * width, y = (p.y - .5) * height;
+    final x = (p.x - .5) * width + offsetX, y = (p.y - .5) * height + offsetY;
     return PixelPoint(
       sourceWidth / 2 + x * _cos + y * _sin,
       sourceHeight / 2 - x * _sin + y * _cos,
@@ -115,7 +145,7 @@ class TonguePortrait {
       canvas.drawColor(const ui.Color(0xff101820), ui.BlendMode.src);
     }
     canvas
-      ..translate(width / 2, height / 2)
+      ..translate(width / 2 - offsetX, height / 2 - offsetY)
       ..rotate(angle)
       ..drawImage(
         source,

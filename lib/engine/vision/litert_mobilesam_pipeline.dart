@@ -10,7 +10,7 @@ import 'tongue_model_adapters.dart';
 import 'vision_preprocessing.dart';
 import 'vision_types.dart';
 
-/// The Android bridge runs the bundled encoder and tongue head on the CPU.
+/// Gọi LiteRT trên Android để phân vùng lưỡi và ước tính rêu.
 class LiteRtMobileSamPipeline {
   static const _channel = MethodChannel('com.example.mobileapp/litert_runtime');
   static const _inputSize = 1024;
@@ -21,6 +21,7 @@ class LiteRtMobileSamPipeline {
 
   const LiteRtMobileSamPipeline();
 
+  /// Bật localizationOnly để xem đường viền trước khi đo rêu.
   Future<TongueAnalysis> analyze(
     RgbImage image, {
     TongueLandmarks? landmarks,
@@ -43,6 +44,7 @@ class LiteRtMobileSamPipeline {
         stopwatch.reset();
       }
 
+      // Dùng lại vùng lưỡi đã xác định để tránh chạy mô hình lần nữa.
       if (localizedTongue != null) {
         (detection, masks) = localizedTongue;
         timings['Mobile U-Net (tongue)'] = localizationMs;
@@ -125,6 +127,7 @@ class LiteRtMobileSamPipeline {
     }
   }
 
+  /// Ghi nhãn rêu trên bản sao để giữ nguyên mặt nạ ban đầu.
   Future<TongueAnalysis> analyzeCoating(
     RgbImage image,
     TongueAnalysis localization,
@@ -164,6 +167,7 @@ class LiteRtMobileSamPipeline {
     return MobileNetV3AutoQuality.evaluateLogits(logits, _qualityThresholds);
   }
 
+  // Kiểm tra riêng độ nét và ánh sáng trên bề mặt lưỡi.
   static Future<QualityResult> _assessImportedPhoto(
     RgbImage image,
     TongueMasks masks,
@@ -184,8 +188,7 @@ class LiteRtMobileSamPipeline {
     if (issues.isNotEmpty) {
       return QualityResult(decision: QualityDecision.reject, reasons: issues);
     }
-    // Once an independent detector confirms the tongue, check the measured
-    // surface instead of applying framing and glare predictions from the background.
+    // Khi đã xác nhận có lưỡi, bỏ qua cảnh báo do nền ảnh.
     if (independentlyVerified) {
       return const QualityResult(decision: QualityDecision.accept, reasons: []);
     }
@@ -199,8 +202,7 @@ class LiteRtMobileSamPipeline {
     final reviewed = await _assessQuality(corrected);
     if (reviewed.decision == QualityDecision.accept) return reviewed;
 
-    // The crop can trigger framing flags. The original mask checks framing,
-    // while explicit surface defects from either pass still require a retake.
+    // Ảnh cắt dễ bị báo sai khung. Vẫn kiểm tra lỗi bề mặt ở cả hai lượt.
     final framingOnly = [wholePhoto, reviewed].every((result) {
       final p = result.probabilities;
       return p[3] < _qualityThresholds[3] &&
@@ -247,6 +249,7 @@ class LiteRtMobileSamPipeline {
     timingsMs: timings,
   );
 
+  // Loại phần đệm và đưa mặt nạ về tọa độ ảnh gốc.
   static (Detection?, TongueMasks?) _restoreMask(
     RgbImage image,
     LetterboxGeometry geometry,
@@ -342,7 +345,9 @@ class LiteRtMobileSamPipeline {
       samCrop: true,
     );
     final points = [...prompts.positive, ...prompts.negative];
+    // Hai điểm cuối là hai góc đối diện của khung bao vùng nghi có rêu.
     final count = points.length + 2;
+    // Mô hình nhận toàn bộ tọa độ x trước, sau đó đến y.
     final coords = Float32List(2 * count);
     final labels = Float32List(count);
     final scaleX = input.geometry.width / crop.width;
@@ -388,6 +393,7 @@ class LiteRtMobileSamPipeline {
         scores.any((value) => !value.isFinite)) {
       throw StateError('Invalid MobileSAM coating candidates');
     }
+    // Chỉ gán nhãn 2 trong lưỡi, nơi màu phù hợp và không bị lóa.
     final best = prompts.select(candidates, scores);
     if (best == null) return;
     final offset = best * tongue.length;
@@ -403,6 +409,7 @@ class LiteRtMobileSamPipeline {
     }
   }
 
+  /// Chia sáu vùng theo mốc đã chọn, yêu cầu chọn lại nếu lưới không hợp lệ.
   TongueAnalysis complete(TongueAnalysis analysis, TongueLandmarks landmarks) {
     final masks = analysis.masks;
     if (masks == null ||

@@ -17,6 +17,7 @@ class TongueCoatingColorModel {
 
   const TongueCoatingColorModel();
 
+  /// Chỉ ước tính màu khi có ít nhất 64 điểm ảnh mang nhãn rêu.
   Future<TongueCoatingColor> estimate(
     RgbImage image,
     TongueMasks masks, {
@@ -83,6 +84,7 @@ class TongueCoatingColorModel {
     return values.map((value) => (value as num).toDouble()).toList();
   }
 
+  /// So từng màu với ngưỡng riêng, đánh dấu chưa rõ nếu quá sát ngưỡng.
   static TongueCoatingColor decode(TensorData result, List<double> thresholds) {
     const labels = TongueCoatingColor.labels;
     if (result.shape.length != 2 ||
@@ -106,7 +108,7 @@ class TongueCoatingColorModel {
       if (score >= thresholds[i]) colors.add(labels[i]);
       if ((score - thresholds[i]).abs() < .05) nearThreshold = true;
     }
-    // White+yellow is the only mixed-color label present in training.
+    // Trắng và vàng là cặp màu duy nhất xuất hiện cùng nhau khi huấn luyện.
     final supportedMix =
         colors.length == 1 ||
         colors.length == 2 &&

@@ -36,11 +36,7 @@ class RegionDividerGeometry {
   });
 }
 
-/// Pure-Dart geometry visualizer & SVG/Path extractor replacing Python OpenCV/NumPy helpers.
-/// - Extracts outer tongue contour (pixel edges + Douglas-Peucker) as normalized points and SVG path.
-/// - Computes PCA principal axis to suggest initial base/tip landmarks at any tongue angle.
-/// - Draws the A–F dividers from the same geometry used to count each region.
-/// - Renders pixel-accurate coating & region overlay RGBA buffers / ui.Image for Flutter CustomPaint.
+/// Tìm trục và đường viền lưỡi, sau đó dựng lưới A–F và lớp rêu.
 class TongueMaskVisualizer {
   const TongueMaskVisualizer._();
 
@@ -56,12 +52,19 @@ class TongueMaskVisualizer {
   static TongueLandmarks suggestDefaultLandmarks(TongueMasks masks) =>
       _estimateLandmarks(masks, forPortrait: false)!;
 
-  static TongueLandmarks? estimatePortraitLandmarks(TongueMasks masks) =>
-      _estimateLandmarks(masks, forPortrait: true);
+  static TongueLandmarks? estimatePortraitLandmarks(
+    TongueMasks masks, {
+    bool requireDirection = false,
+  }) => _estimateLandmarks(
+    masks,
+    forPortrait: true,
+    requireDirection: requireDirection,
+  );
 
   static TongueLandmarks? _estimateLandmarks(
     TongueMasks masks, {
     required bool forPortrait,
+    bool requireDirection = false,
   }) {
     final w = masks.width;
     final h = masks.height;
@@ -153,8 +156,7 @@ class TongueMaskVisualizer {
     const minimumTaper = 1.20;
     var selected = profile(vx, vy);
     if (forPortrait && taper(selected.widthA, selected.widthB) < minimumTaper) {
-      // A broad tongue can have a side-to-side principal axis. Check the
-      // perpendicular direction for a clear wide base and narrow tip.
+      // Với lưỡi bè ngang, thử cả trục vuông góc để tìm đầu thuôn hơn.
       final perpendicular = profile(-vy, vx);
       if (taper(perpendicular.widthA, perpendicular.widthB) >= 1.35) {
         final acrossX = -vy;
@@ -165,6 +167,13 @@ class TongueMaskVisualizer {
         return null;
       }
     }
+
+    // Trục chính không phân biệt được cuống và chóp nếu hình đối xứng.
+    if (requireDirection &&
+        (selected.widthA <= 0 ||
+            selected.widthB <= 0 ||
+            taper(selected.widthA, selected.widthB) <= minimumTaper))
+      return null;
 
     final tMin = selected.start;
     final tMax = selected.end;
@@ -401,8 +410,7 @@ class TongueMaskVisualizer {
         dividerSvgPath: '',
       );
     }
-    // Keep the full oriented frame. Clamping corners individually would
-    // bend the grid near a photo edge. Clip the canvas at paint time.
+    // Cắt phần thừa khi vẽ để các góc sát mép ảnh không làm méo lưới.
     NormalizedPoint normalize(PixelPoint p) =>
         NormalizedPoint(p.x / w, p.y / h);
     final corners = [
@@ -478,8 +486,7 @@ class TongueMaskVisualizer {
     );
   }
 
-  /// Traces every pixel boundary, including separate fragments and holes.
-  /// Region counting and display both use the same partition labels.
+  /// Vẽ biên từ cùng nhãn dùng để đếm diện tích, kể cả các mảnh rời và lỗ.
   static Map<int, List<List<NormalizedPoint>>> extractRegionOutlines(
     int width,
     int height,
@@ -568,7 +575,7 @@ class TongueMaskVisualizer {
     }
   }
 
-  /// Draws sparse colored dots only on pixels classified as coating.
+  /// Chỉ vẽ chấm màu lên các điểm ảnh có nhãn rêu.
   static Uint8List renderOverlayRgba(
     TongueMasks masks, {
     PartitionResult? partition,

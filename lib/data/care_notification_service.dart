@@ -82,6 +82,7 @@ class CareNotificationState {
       visibleItems.where((item) => item['read'] != true).length;
 }
 
+/// Đồng bộ lịch nhắc và trạng thái đã đọc với Android theo tài khoản.
 class CareNotificationService {
   static const _channel = MethodChannel(
     'com.example.mobileapp/care_notifications',
@@ -107,7 +108,7 @@ class CareNotificationService {
         'usesLegacyData': usesLegacyData,
       });
     } on MissingPluginException {
-      // Local notification scheduling is provided by the Android application.
+      // Lịch nhắc cục bộ do phía Android xử lý.
     }
   }
 

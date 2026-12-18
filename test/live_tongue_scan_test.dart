@@ -7,7 +7,7 @@ import 'package:mobileapp/engine/vision/tongue_model_adapters.dart';
 import 'package:mobileapp/engine/vision/vision_types.dart';
 
 void main() {
-  test('Auto capture waits for three stable boxes and rejects short or clipped tongues', () {
+  test('Auto capture waits for four stable boxes and rejects short or clipped tongues', () {
     final gate = LiveTongueGate();
     const guide = Rect.fromLTWH(60, 90, 180, 240);
     const centered = Rect.fromLTWH(100, 134, 100, 152);
@@ -25,15 +25,36 @@ void main() {
     );
     expect(check(centered, 300), LiveTongueStatus.steady);
     expect(check(centered, 525), LiveTongueStatus.steady);
-    expect(check(centered, 750), LiveTongueStatus.capture);
-    expect(check(null, 980), LiveTongueStatus.searching);
+    expect(check(centered, 750), LiveTongueStatus.steady);
+    expect(gate.progress, closeTo(.5625, .001));
+    expect(check(centered, 1100), LiveTongueStatus.capture);
+    expect(check(null, 1180), LiveTongueStatus.searching);
     expect(check(centered, 1210), LiveTongueStatus.steady);
     expect(
-      check(centered.shift(const Offset(28, 0)), 1440),
-      LiveTongueStatus.steady,
+      check(centered.shift(const Offset(16, 0)), 1440),
+      LiveTongueStatus.moving,
     );
     expect(check(centered, 2400), LiveTongueStatus.steady);
   });
+
+  test(
+    'Quality warnings distinguish dim, bright, glare and out of focus frames',
+    () {
+      const box = PixelBox(left: 0, top: 0, right: 96, bottom: 96);
+      LiveTongueStatus? issue(int color) => livePhotoIssue(
+        RgbImage(
+          width: 96,
+          height: 96,
+          pixels: Int32List(96 * 96)..fillRange(0, 96 * 96, color),
+        ),
+        box,
+      );
+      expect(issue(0xff080808), LiveTongueStatus.dark);
+      expect(issue(0xffffffff), LiveTongueStatus.bright);
+      expect(issue(0xfff5dede), LiveTongueStatus.glare);
+      expect(issue(0xffac6868), LiveTongueStatus.blurry);
+    },
+  );
 
   test('Live box mirrors and fits the preview using its center crop', () {
     const detection = Detection(
@@ -67,6 +88,10 @@ void main() {
     );
     expect(
       gate.check(detectorBox, guide, .92, const Duration(milliseconds: 450)),
+      LiveTongueStatus.steady,
+    );
+    expect(
+      gate.check(detectorBox, guide, .92, const Duration(milliseconds: 830)),
       LiveTongueStatus.capture,
     );
     expect(
@@ -74,7 +99,7 @@ void main() {
       LiveTongueStatus.closer,
     );
     expect(
-      gate.check(detectorBox, guide, .92, const Duration(milliseconds: 675)),
+      gate.check(detectorBox, guide, .92, const Duration(milliseconds: 1050)),
       LiveTongueStatus.steady,
     );
     expect(

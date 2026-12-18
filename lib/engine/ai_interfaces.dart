@@ -3,14 +3,9 @@ import 'dart:typed_data';
 import '../model/questionnaire_models.dart';
 import 'lightweight_tongue_quality_model.dart';
 
-/// =========================================================================
-/// KIẾN TRÚC LÕI PLUG-AND-PLAY CHO 2 HỆ THỐNG AI (AI CORE SPECIFICATION)
-/// =========================================================================
-/// Tuân thủ tư duy kiến trúc Models/ và Stockfish Engine/ (docs/Gemini.md):
-/// - Tách biệt tuyệt đối giữa Giao diện (UI) và Động cơ AI (Inference Engines).
-/// - Hỗ trợ hoán đổi mô hình AI (ONNX 3-Model, LiteRT, Heuristic) qua AIModelRegistry.
+// AIModelRegistry cho phép thay bộ phân tích mà vẫn giữ nguyên giao diện gọi.
 
-/// AI 1: Giao diện Bộ phân tích Thị giác Máy tính (Tongue Computer Vision Engine)
+/// Giao diện kiểm tra khung hình, ảnh sau chụp và phân tích rêu.
 abstract class ITongueAnalyzer {
   String get modelName;
   bool get isHardwareAccelerated;
@@ -51,7 +46,7 @@ abstract class ITongueAnalyzer {
   }
 }
 
-/// AI 2: Giao diện Động cơ Suy luận Nguyên nhân & Giải thích (Explainable Causal FKG Engine)
+/// Giao diện suy luận các yếu tố liên quan từ kết quả phân tích.
 abstract class ICausalDiagnosticEngine {
   String get engineName;
   String get version;

@@ -15,6 +15,7 @@ import 'ui/breath_care_registration_screen.dart';
 import 'ui/breath_care_welcome_screens.dart';
 import 'ui/theme/breath_care_theme.dart';
 
+/// Dọn ảnh chọn dở và đăng ký bộ phân tích lưỡi trước khi mở ứng dụng.
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await discardInterruptedPhotoSelection();
@@ -22,6 +23,7 @@ Future<void> main() async {
   runApp(const BreathCareApp());
 }
 
+/// Chuyển cơ sở dữ liệu và lịch nhắc theo tài khoản đang dùng.
 Future<void> _openAccountWorkspace(LocalAccount? account) async {
   if (account == null) {
     await CareNotificationService.selectAccount(null);
@@ -38,6 +40,7 @@ Future<void> _openAccountWorkspace(LocalAccount? account) async {
       usesLegacyData: account.usesLegacyData,
     );
     await CareScheduleRepository.instance.initialize();
+    // Chỉ điền thông tin đăng ký khi hồ sơ còn chờ khởi tạo.
     final seed = account.pendingProfile;
     if (seed != null) {
       final repository = CareScheduleRepository.instance;
@@ -99,6 +102,7 @@ class _BreathCareAppState extends State<BreathCareApp> {
     _restoreSession();
   }
 
+  // Khôi phục phiên trước khi chọn màn hình đầu tiên.
   Future<void> _restoreSession() async {
     setState(() {
       _restoring = true;
@@ -128,6 +132,7 @@ class _BreathCareAppState extends State<BreathCareApp> {
     }
   }
 
+  // null là lần đầu mở, 'auth' là đang ở trang chào, '1' là đã xem xong.
   Future<String?> _readOnboardingStatus() async {
     try {
       final value = await _preferences.read(key: _onboardingKey);
@@ -162,6 +167,7 @@ class _BreathCareAppState extends State<BreathCareApp> {
     if (mounted) setState(() => _showAuthWelcome = false);
   }
 
+  // Mở dữ liệu của tài khoản mới trước khi rời màn hình chào.
   Future<void> _register(BuildContext context) async {
     final account = await Navigator.of(context).push<LocalAccount>(
       MaterialPageRoute(
@@ -194,6 +200,7 @@ class _BreathCareAppState extends State<BreathCareApp> {
     final size = BreathCareTextSize.normalize(value);
     if (size == _textSize) return;
     setState(() => _textSize = size);
+    // Ghi tuần tự để thao tác kéo nhanh không làm lưu nhầm cỡ chữ cũ.
     _pendingTextSizeWrite = _pendingTextSizeWrite.then((_) async {
       try {
         await _preferences.write(
@@ -206,6 +213,7 @@ class _BreathCareAppState extends State<BreathCareApp> {
     });
   }
 
+  // Trả về true để tiếp tục thao tác đang chờ đăng nhập.
   Future<bool> _signIn(BuildContext context) async {
     final account = await Navigator.of(context).push<LocalAccount>(
       MaterialPageRoute(
@@ -235,6 +243,7 @@ class _BreathCareAppState extends State<BreathCareApp> {
     return true;
   }
 
+  // Đóng phiên và ngắt lịch nhắc của tài khoản vừa đăng xuất.
   Future<void> _signOut() async {
     await widget.accountRepository.signOut();
     try {
@@ -270,6 +279,7 @@ class _BreathCareAppState extends State<BreathCareApp> {
     );
   }
 
+  // Ưu tiên trạng thái tải và lỗi trước khi hiện giới thiệu hoặc trang chủ.
   Widget _buildHome() {
     if (_restoring) {
       return const BreathCareSplashScreen();
@@ -308,6 +318,7 @@ class _BreathCareAppState extends State<BreathCareApp> {
   }
 }
 
+// Áp dụng cỡ chữ trong ứng dụng sau cỡ chữ của hệ thống.
 class _BreathCareTextScaler extends TextScaler {
   const _BreathCareTextScaler(this.systemScaler, this.multiplier);
 

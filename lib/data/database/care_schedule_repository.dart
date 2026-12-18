@@ -9,13 +9,7 @@ import 'breath_care_database.dart';
 import 'breath_care_schema.dart';
 import 'care_tracking_models.dart';
 
-/// =========================================================================
-/// KHO LƯU TRỮ HỒ SƠ, LỊCH NHẮC NHỞ & THEO DÕI TUÂN THỦ CHĂM SÓC (SQLITE)
-/// =========================================================================
-/// Phục vụ trực tiếp yêu cầu:
-/// - "database: cần có hệ thống lưu trữ và theo dõi tình trạng để lên lịch, tính năng"
-/// - "tính năng: thêm tính năng nhắc nhở vd, tăng thời gian chải răng, v..."
-/// - Đề cương Mục 17.4.2 & 17.6.3 (hồ sơ giả danh hóa, đồng ý quyền riêng tư, theo dõi sau điều trị).
+/// Lưu hồ sơ, lịch nhắc và nhật ký chăm sóc trong SQLite.
 class CareScheduleRepository {
   static final _instances = Expando<CareScheduleRepository>();
 
@@ -513,13 +507,7 @@ class CareScheduleRepository {
     return summary;
   }
 
-  /// =========================================================================
-  /// ĐỘNG CƠ LÊN LỊCH NHẮC NHỞ THÍCH ỨNG THEO TÌNH TRẠNG LÂM SÀNG (SQLITE)
-  /// =========================================================================
-  /// Phân tích kết quả đánh giá AI + đáp án bảng hỏi + tiến triển lịch sử
-  /// để tự động thiết lập/nâng cấp các nhắc nhở cá nhân hóa (vd: tăng thời gian
-  /// chải răng lên 3 phút, thêm nhắc uống nước, chải lưỡi, kiểm soát trào ngược,
-  /// và đặt lịch tái đánh giá / khám chuyên khoa).
+  /// Điều chỉnh lịch nhắc theo kết quả, câu trả lời và tiến triển của người dùng.
   Future<List<CareReminder>> syncRemindersFromAssessment({
     required FullAssessmentResult result,
     Map<String, Set<String>> answers = const <String, Set<String>>{},

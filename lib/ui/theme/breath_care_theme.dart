@@ -43,6 +43,7 @@ class BreathCareColors {
   static const double maxContentWidth = 560.0;
 }
 
+/// Dùng chung bảng màu và kiểu hiển thị cho các màn hình.
 class BreathCareTheme {
   const BreathCareTheme._();
 

@@ -12,6 +12,7 @@ import 'theme/breath_care_theme.dart';
 String _dateLabel(DateTime date) =>
     '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
 
+/// Quản lý các mốc hẹn một lần theo ngày trên lịch cá nhân.
 class BreathCareCareCalendar extends StatefulWidget {
   const BreathCareCareCalendar({
     super.key,
@@ -89,6 +90,7 @@ class _BreathCareCareCalendarState extends State<BreathCareCareCalendar>
         .showSnackBar(SnackBar(content: Text(message)));
   }
 
+  // Dùng chung biểu mẫu cho lịch mới và lịch cần dời giờ.
   Future<void> _edit([CareReminder? appointment]) async {
     final details = await showDialog<({String title, DateTime at})>(
       context: context,

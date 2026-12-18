@@ -18,6 +18,7 @@ enum NotificationSection {
   String get label => category?.label ?? 'Tất cả';
 }
 
+/// Gộp kết quả đã lưu và thông báo đã nhận theo thứ tự mới nhất.
 class BreathCareNotificationsScreen extends StatefulWidget {
   const BreathCareNotificationsScreen({
     super.key,

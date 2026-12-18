@@ -13,11 +13,11 @@ Future<Uint8List> readPickedPhoto(XFile photo) async {
 
 Future<void> removePickedPhotoCopy(XFile photo) async {
   if (kIsWeb || !(Platform.isAndroid || Platform.isIOS)) return;
-  // The mobile picker returns a private temporary copy of the selected image.
+  // Trình chọn ảnh trên điện thoại trả về bản sao tạm.
   try {
     await File(photo.path).delete();
   } on FileSystemException {
-    // The OS can clear a temporary file that is already unavailable.
+    // Hệ điều hành có thể đã dọn tệp này.
   }
 }
 
@@ -29,6 +29,6 @@ Future<void> discardInterruptedPhotoSelection() async {
       await removePickedPhotoCopy(photo);
     }
   } catch (_) {
-    // An interrupted selection should never block a clean startup.
+    // Vẫn khởi động ứng dụng nếu không lấy lại được ảnh chọn dở.
   }
 }

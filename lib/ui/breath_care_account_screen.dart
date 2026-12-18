@@ -32,6 +32,7 @@ class BreathCareAccountScreen extends StatefulWidget {
 class _BreathCareAccountScreenState extends State<BreathCareAccountScreen> {
   late Future<List<AssessmentHistorySummary>> _history = _loadHistory();
 
+  // Thống kê ở trang Cá nhân chỉ tính lượt của chủ tài khoản.
   Future<List<AssessmentHistorySummary>> _loadHistory() async {
     final entries = BreathCareDatabase.instance.isOpen
         ? await AssessmentHistoryRepository.instance.loadSummaries()
@@ -86,7 +87,7 @@ class _BreathCareAccountScreenState extends State<BreathCareAccountScreen> {
                     title: const Text('Lần chẩn đoán gần đây nhất'),
                     subtitle: Text(
                       latest == null
-                          ? 'Bạn chưa có kết quả đánh giá chính chủ.'
+                          ? 'Bạn chưa có kết quả đánh giá.'
                           : '${latest.severityTitle}\n${latest.formattedDate}',
                     ),
                     trailing: latest == null

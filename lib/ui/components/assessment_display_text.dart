@@ -1,6 +1,6 @@
 import '../../model/questionnaire_models.dart';
 
-// Results saved by older versions retain their original wording on disk.
+// Chỉ đổi cách diễn đạt khi hiển thị, giữ nguyên nội dung đã lưu.
 String assessmentDisplayText(String text) {
   const replacements = {
     'Rêu vi khuẩn cuống lưỡi (WTCI)': 'Rêu ở gốc lưỡi',

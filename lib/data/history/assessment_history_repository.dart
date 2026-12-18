@@ -28,15 +28,7 @@ abstract class IAssessmentHistoryRepository {
   });
 }
 
-/// =========================================================================
-/// KHO LƯU TRỮ LỊCH SỬ ĐÁNH GIÁ CHÍNH (ENCRYPTED SQLITE + IN-MEMORY MIRROR)
-/// =========================================================================
-/// - Ghi đồng thời vào các bảng chuẩn hóa SQLite (`assessments`,
-///   `assessment_tongue_regions`, `assessment_causes`, `assessment_answers`).
-/// - Payload chi tiết (lời giải thích AI, khuyến cáo, hướng dẫn chải lưỡi,
-///   ghi chú cá nhân) được mã hóa xác thực (Encrypt-then-MAC) trước khi lưu.
-/// - Duy trì bản phản chiếu trong RAM đồng bộ để các truy vấn UI tức thời
-///   vẫn đạt 60 FPS không khựng khung hình và tương thích ngược 100% API đồng bộ.
+/// Lưu lịch sử vào SQLite, mã hóa chi tiết và giữ bản sao trong bộ nhớ.
 class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
   static final _instances = Expando<AssessmentHistoryRepository>();
 
@@ -82,7 +74,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
   Future<AssessmentHistorySummary?> latestFor(AssessmentPerson person) async =>
       (await cycleFor(person)).latest;
 
-  /// Load lightweight records for filtering and trends without reading saved photos.
+  /// Chỉ đọc bản tóm tắt để lọc và so sánh mà không cần tải ảnh.
   Future<List<AssessmentHistorySummary>> loadSummaries() async {
     if (!_dbHelper.isOpen) return getAllHistory();
     final db = await _dbHelper.database;
@@ -122,8 +114,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       final summary = compact == null
           ? null
           : jsonDecode(compact) as Map<String, dynamic>;
-      // Early indexes omitted family IDs and relationships. Recover them once
-      // before grouping history, so people with the same name stay separate.
+      // Bổ sung mã thân nhân và quan hệ cho bản ghi cũ để tránh gộp người trùng tên.
       if (summary != null && summary.containsKey('isFollowUp')) {
         person = AssessmentPerson.fromJson(summary['person']);
         hasPhoto = summary['hasPhoto'] == true;
@@ -131,7 +122,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
         baselineCoverage = (summary['baselineCoverage'] as num?)?.toDouble();
         posteriorCoverage = (summary['posteriorCoverage'] as num?)?.toDouble();
       } else {
-        // Older rows acquire a lightweight index once, without moving full media.
+        // Chỉ tạo chỉ mục cho bản ghi cũ một lần.
         Map<String, dynamic>? legacy;
         person = AssessmentPerson.fromJson(summary?['person']);
         hasPhoto = summary?['hasPhoto'] == true;
@@ -144,7 +135,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
               legacy?['analysisPhoto'] is String ||
               summary?['hasPhoto'] == true;
         } on FormatException {
-          // Unreadable payloads can still be listed using stored scores.
+          // Vẫn hiển thị được điểm khi không đọc được phần chi tiết.
         }
         if (legacy != null) {
           final result = _deserializeResult(legacy);
@@ -231,7 +222,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
     try {
       media = _decodeMedia(decoded);
     } on FormatException {
-      // A damaged photo does not prevent reading the saved result.
+      // Ảnh lỗi không cản việc xem kết quả đã lưu.
     }
     return (item: item, media: media);
   }
@@ -270,7 +261,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
     return List<AssessmentHistoryItem>.from(_inMemoryCache);
   }
 
-  /// Lưu đầy đủ phiên đánh giá (kết quả AI + 6 vùng WTCI + nguyên nhân + câu trả lời) vào SQLite.
+  /// Lưu ảnh, điểm, sáu vùng và câu trả lời trong cùng một giao dịch.
   Future<AssessmentHistoryItem> saveAssessmentAsync(
     FullAssessmentResult result, {
     int? timestamp,
@@ -486,7 +477,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
             'Lưu phiên ${result.id} (severity=${result.severityLevel}, wtci=$wtciTotal, specialty=${result.recommendedSpecialty}).',
       );
     } catch (_) {
-      // The assessment transaction has already committed.
+      // Kết quả đã được ghi vào cơ sở dữ liệu trước bước này.
     }
 
     return item;
@@ -591,7 +582,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
         codec.dispose();
       }
     } catch (_) {
-      // A missing preview never prevents the complete assessment from being saved.
+      // Vẫn lưu kết quả nếu không tạo được ảnh thu nhỏ.
       return null;
     }
   }
@@ -608,7 +599,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       try {
         overlayPng = base64Decode(overlay);
       } on FormatException {
-        // The original photo can still be displayed.
+        // Vẫn xem được ảnh gốc nếu lớp phủ bị lỗi.
       }
     }
     return AssessmentMedia(
@@ -688,7 +679,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
     return true;
   }
 
-  /// Xóa toàn bộ lịch sử đánh giá trong SQLite (kèm xóa dấu vết vật lý).
+  /// Mặc định giữ hồ sơ và lịch nhắc, chỉ đặt lại khi bật wipeAllPersonalData.
   Future<bool> clearAllHistoryAsync({bool wipeAllPersonalData = false}) async {
     _inMemoryCache.clear();
     _serializedPayloads.clear();
@@ -1025,6 +1016,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
         wtciTotal += r.coatingThicknessLevel;
         if (r.isBackRegion) backWtci += r.coatingThicknessLevel;
       }
+      // Lịch sử lấy trung bình sáu tỷ lệ, mỗi vùng có trọng số bằng nhau.
       avgCoverage = sum / result.tongueRegions.length;
     }
 

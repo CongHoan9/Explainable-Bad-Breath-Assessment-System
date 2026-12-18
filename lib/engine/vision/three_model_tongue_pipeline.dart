@@ -5,7 +5,7 @@ import 'tongue_model_adapters.dart';
 import 'vision_preprocessing.dart';
 import 'vision_types.dart';
 
-/// ONNX detector, whole-tongue contour, and three-class fallback.
+/// Tìm viền lưỡi bằng ONNX và dùng mô hình ba lớp khi cần.
 class ThreeModelTonguePipeline {
   static const minimumContourBoxIoU = 0.45;
 

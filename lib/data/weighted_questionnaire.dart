@@ -82,6 +82,7 @@ abstract final class WeightedQuestionnaire {
     _o('worse', 'Nặng hơn so với trước'),
   ];
 
+  /// 17 câu cho lần đầu hoặc khi bắt đầu chu kỳ mới.
   static final List<Question> questions = List.unmodifiable([
     _q(
       'Q1',
@@ -260,6 +261,7 @@ abstract final class WeightedQuestionnaire {
     ),
   ]);
 
+  /// 13 câu theo dõi thay đổi trong cùng chu kỳ.
   static final List<Question> followUpQuestions = List.unmodifiable([
     _q('R1', _odor, 'Đã bao lâu kể từ lần đánh giá gần nhất?', [
       _o('short', 'Dưới 1 tháng'),
@@ -337,6 +339,7 @@ abstract final class WeightedQuestionnaire {
     ),
   ]);
 
+  /// Giữ số thứ tự câu hỏi khi chuyển sang lựa chọn “Không áp dụng”.
   static List<Question> visible(
     List<Question> form,
     Map<String, Set<String>> answers,

@@ -3,13 +3,7 @@ import 'dart:typed_data';
 import '../../model/questionnaire_models.dart';
 import '../../model/assessment_person.dart';
 
-/// =========================================================================
-/// MÔ-ĐUN 7: LƯU TRỮ VÀ QUẢN LÝ LỊCH SỬ ĐÁNH GIÁ (ASSESSMENT HISTORY MODULE)
-/// =========================================================================
-/// Tuân thủ mục 17.4.2 và mục 22.2 trong Đề cương nghiên cứu:
-/// - Lưu kết quả theo thời gian trong SQLite mã hóa để theo dõi sau điều trị
-/// - Cho phép người dùng xóa riêng lẻ hoặc xóa toàn bộ lịch sử (bảo vệ dữ liệu cá nhân)
-/// - Tự động tính toán tiến triển cải thiện mảng rêu cuống lưỡi và mức độ hơi thở
+/// Tóm tắt một lượt để lọc lịch sử và so sánh mà không cần tải ảnh.
 class AssessmentHistorySummary {
   final AssessmentPerson? person;
   final bool hasAnalysisPhoto;
@@ -78,6 +72,7 @@ class QuestionnaireCycle {
 
   AssessmentHistorySummary? get previous => daysLeft > 0 ? latest : null;
 
+  /// Tính hạn 15 ngày từ lượt đầy đủ gần nhất của cùng một người.
   factory QuestionnaireCycle.forPerson(
     AssessmentPerson person,
     Iterable<AssessmentHistorySummary> history, {

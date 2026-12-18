@@ -49,6 +49,7 @@ class BreathCareResultScreen extends StatefulWidget {
 }
 
 class _BreathCareResultScreenState extends State<BreathCareResultScreen> {
+  // Mở thẳng thẻ Phân tích khi xem lại một lượt có ảnh.
   late int _selectedTab = widget.historyEntry && widget.capturedImage != null
       ? 1
       : 0;
@@ -536,6 +537,7 @@ class _OverviewAndSeverityTab extends StatelessWidget {
   }
 }
 
+// Hiển thị màu ước tính và độ phủ rêu toàn lưỡi cùng sáu vùng.
 class _TongueWTCIAnalysisTab extends StatelessWidget {
   final List<TongueRegionWTCI> regions;
   final TongueSegmentationModelOutput? modelOutput;
@@ -1537,6 +1539,7 @@ class BreathCareConsultationPage extends StatelessWidget {
   }
 }
 
+// Chỉ lượt đầy đủ có đủ điểm thành phần mới hiện tổng trên 100.
 class _WeightedConsultation extends StatelessWidget {
   const _WeightedConsultation({
     required this.result,

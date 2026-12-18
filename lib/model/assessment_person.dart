@@ -54,6 +54,7 @@ class AssessmentPerson {
   final String? familyMemberId;
   final String relationship;
 
+  /// Ghép đúng lịch sử theo chính chủ, mã thân nhân hoặc thông tin nhập tay.
   String get key {
     if (isSelf) return 'self';
     if (familyMemberId != null) return 'family:$familyMemberId';
@@ -66,10 +67,8 @@ class AssessmentPerson {
   }
 
   String get filterKey => key;
-  String get typeLabel => isSelf ? 'Chính chủ' : 'Chụp hộ';
-  String get displayLabel => relationship.isEmpty
-      ? '$name · $typeLabel'
-      : '$name · $relationship · $typeLabel';
+  String get displayLabel =>
+      relationship.trim().isEmpty ? name : '$name · ${relationship.trim()}';
 
   Map<String, Object?> toJson() => {
     'name': name,

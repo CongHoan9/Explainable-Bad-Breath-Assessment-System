@@ -1,14 +1,12 @@
 import 'dart:ui';
 
-/// Produces a display-only curve. The original mask, region geometry and
-/// bounding box continue to use the unsmoothed coordinates.
+/// Chỉ làm mượt đường viền khi vẽ. Các phép đo vẫn dùng tọa độ gốc.
 Path smoothTongueOutline(Path boundary) {
   final extent = boundary.getBounds().longestSide;
   final curve = Path()..fillType = boundary.fillType;
   if (!extent.isFinite || extent <= 0) return curve;
 
-  // A pixel staircase has many vertices at corners and few on straight runs.
-  // Sample by arc length instead, at the same relative spacing at any zoom.
+  // Lấy mẫu đều theo chiều dài đường viền để tránh dồn điểm ở góc.
   final spacing = extent / 150;
   for (final loop in boundary.computeMetrics(forceClosed: true)) {
     if (loop.length <= 0) continue;
@@ -20,7 +18,7 @@ Path smoothTongueOutline(Path boundary) {
       growable: false,
     );
 
-    // Circular binomial filter. Wrap at both ends to avoid a seam at the tip.
+    // Lọc vòng qua hai đầu để đường viền khép kín ở chóp.
     const weights = [1, 8, 28, 56, 70, 56, 28, 8, 1];
     final points = List<Offset>.generate(count, (i) {
       var x = 0.0;
@@ -33,8 +31,7 @@ Path smoothTongueOutline(Path boundary) {
       return Offset(x / 256, y / 256);
     }, growable: false);
 
-    // Joining at midpoints gives adjacent Béziers the same tangent, including
-    // the last-to-first join, without overshoot at concave edges.
+    // Nối tại trung điểm để các đoạn cong có cùng tiếp tuyến.
     final start = (points.last + points.first) / 2;
     curve.moveTo(start.dx, start.dy);
     for (var i = 0; i < count; i++) {

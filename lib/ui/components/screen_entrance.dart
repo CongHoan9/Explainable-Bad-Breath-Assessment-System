@@ -1,5 +1,6 @@
 import 'package:material_ui/material_ui.dart';
 
+/// Hiện dần màn hình mới nếu thiết bị cho phép hiệu ứng chuyển động.
 class ScreenEntrance extends StatelessWidget {
   const ScreenEntrance({super.key, required this.child});
 

@@ -28,6 +28,7 @@ enum _ConsultationTopic {
   };
 }
 
+/// Giữ các lượt trò chuyện và kết quả đã chọn trong phiên hiện tại.
 class ConsultationConversation {
   final _exchanges =
       <
@@ -54,6 +55,7 @@ class ConsultationConversation {
   }
 }
 
+// Dùng cùng một kết quả cho nhận xét tự động và bản nháp gửi bác sĩ.
 class _SharedAssessment {
   _SharedAssessment(FullAssessmentResult result)
     : id = result.id,
@@ -160,6 +162,7 @@ class _BreathCareConsultationScreenState
     super.dispose();
   }
 
+  // Ghép nội dung người dùng nhập với các chủ đề có sẵn.
   void _send(String value, {_ConsultationTopic? topic}) {
     final text = value.trim();
     if (text.isEmpty) return;
@@ -186,6 +189,7 @@ class _BreathCareConsultationScreenState
     _send(text);
   }
 
+  // Người dùng sửa và sao chép bản nháp để tự gửi qua kênh khác.
   Future<void> _composeDoctorNote([String initialText = '']) async {
     var draft = initialText;
     var copying = false;

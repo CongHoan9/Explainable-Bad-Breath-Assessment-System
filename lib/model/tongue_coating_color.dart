@@ -1,6 +1,6 @@
 enum CoatingColorStatus { estimated, uncertain, unavailable }
 
-/// Image-level color estimate, separate from coating presence and coverage.
+/// Màu rêu ước tính cho cả ảnh, độc lập với tỷ lệ diện tích rêu.
 class TongueCoatingColor {
   static const labels = ['black', 'grey', 'white', 'yellow'];
   static const _display = {

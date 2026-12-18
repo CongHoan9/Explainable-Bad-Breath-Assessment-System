@@ -13,7 +13,7 @@ import 'tongue_geometry.dart';
 import 'tongue_model_adapters.dart';
 import 'vision_types.dart';
 
-/// Platform MethodChannel ONNX Runtime runner (Android onnxruntime-android bridge)
+/// Chuyển dữ liệu giữa Dart và ONNX Runtime trên Android.
 class MethodChannelOnnxTensorRunner implements TensorRunner {
   static const MethodChannel _channel = MethodChannel(
     'com.example.mobileapp/onnx_runtime',
@@ -295,11 +295,13 @@ class CapturedTongueAnalysis {
   }
 }
 
-/// App-scoped vision model repository supporting:
-/// 1. New LiteRT MobileSAM package (iqa-tongue-coating-litert from "model new")
-/// 2. Three-model ONNX pipeline (available_labels_001)
+/// Tải và dùng lại các mô hình ONNX và LiteRT trong ứng dụng.
 class TonguePipelineRepository {
   const TonguePipelineRepository._();
+
+  // Chỉ xét khung điểm thấp trên ảnh tĩnh nếu U-Net xác nhận cùng vị trí.
+  static const _photoCandidateThreshold = .05;
+  static const _requiredSurfaceIoU = .70;
 
   static ThreeModelTonguePipeline? _pipeline;
   static const _liteRtPipeline = LiteRtMobileSamPipeline();
@@ -469,7 +471,7 @@ class TonguePipelineRepository {
             classes: 2,
           );
         } catch (_) {
-          // The LiteRT tongue head is available when the optional model cannot load.
+          // LiteRT vẫn có thể tách lưỡi nếu không tải được mô hình tùy chọn.
         }
       }
 
@@ -530,6 +532,7 @@ class TonguePipelineRepository {
     return localized?.$1;
   }
 
+  /// Kiểm tra vị trí lưỡi trước khi chọn mô hình phân vùng.
   static Future<CapturedTongueAnalysis> analyzeRgbImage(
     RgbImage image, {
     ui.Image? uiImage,
@@ -548,11 +551,20 @@ class TonguePipelineRepository {
       status: AnalysisStatus.modelsUnavailable,
       message: 'Chưa thể kiểm tra ảnh lưỡi trên thiết bị này. Hãy thử mở lại ứng dụng.',
     );
+    final useLiteRt = _activeBundleId == ModelBundlePolicy.litertMobileSam;
+    var needsSurfaceCheck = false;
     Detection? verifiedDetection;
     ThreeModelTonguePipeline? onnx;
     if (verifyTongue) {
       try {
-        verifiedDetection = await detectLiveTongue(image);
+        final detector = await (_detectorLoad ??= _loadDetector(_generation));
+        final allowCandidate = useLiteRt && importedPhoto && localizationOnly;
+        verifiedDetection = await detector.detect(
+          image,
+          candidateThreshold: allowCandidate ? _photoCandidateThreshold : null,
+        );
+        needsSurfaceCheck = verifiedDetection != null &&
+            verifiedDetection.confidence < detector.confidence;
       } catch (_) {
         return snapshot(unavailable);
       }
@@ -567,12 +579,27 @@ class TonguePipelineRepository {
       onnx = await (_pipelineLoad ??= _loadOnnx());
     }
 
-    final useLiteRt = _activeBundleId == ModelBundlePolicy.litertMobileSam;
     final maskTimer = Stopwatch()..start();
     final localizedTongue = useLiteRt && verifiedDetection != null
-        ? await onnx?.localizeVerifiedTongue(image, verifiedDetection)
+        ? await onnx?.localizeVerifiedTongue(
+            image,
+            verifiedDetection,
+            refineContour: !needsSurfaceCheck,
+          )
         : null;
     maskTimer.stop();
+    // Dùng mặt nạ toàn ảnh để đối chiếu trước khi cắt theo khung YOLO.
+    if (needsSurfaceCheck &&
+        (localizedTongue == null ||
+            localizedTongue.$1.box.iou(verifiedDetection!.box) <
+                _requiredSurfaceIoU)) {
+      return snapshot(
+        const TongueAnalysis(
+          status: AnalysisStatus.rejected,
+          message: 'Chưa xác định chính xác vùng lưỡi. Hãy chụp hoặc chọn ảnh khác.',
+        ),
+      );
+    }
     final primary = useLiteRt
         ? await _liteRtPipeline.analyze(
             image,
@@ -585,6 +612,7 @@ class TonguePipelineRepository {
         : null;
     var result = primary;
     final primaryDetection = primary?.detection;
+    // Đối chiếu vị trí dự đoán để phát hiện mặt nạ lệch khỏi khung lưỡi.
     final disagrees =
         verifiedDetection != null &&
         primaryDetection != null &&
@@ -662,7 +690,7 @@ class TonguePipelineRepository {
           ),
         );
       } catch (error) {
-        // Use the native ONNX coating model with the confirmed contour.
+        // Dùng ONNX để đo rêu trên đường viền đã xác nhận.
         if (error is! MissingPluginException &&
             error is! PlatformException &&
             error is! StateError) {
@@ -692,7 +720,7 @@ class TonguePipelineRepository {
     return snapshot.copyWith(analysis: completed);
   }
 
-  /// Decodes encoded image bytes (JPEG/PNG) into a bounded RgbImage (maxSide <= 1024) + ui.Image
+  /// Giải mã ảnh cho giao diện và mô hình, mặc định giới hạn cạnh dài ở 1024 px.
   static Future<(ui.Image, RgbImage)> decodeImageBytes(
     Uint8List bytes, {
     int maxSide = 1024,

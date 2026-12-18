@@ -1,19 +1,4 @@
-/// =========================================================================
-/// LƯỢC ĐỒ CƠ SỞ DỮ LIỆU SQLITE BREATHCARE AI (DATABASE SCHEMA v1)
-/// =========================================================================
-/// Thiết kế bám sát Đề cương "Khung thuyết minh chi tiết – Ứng dụng AI hỗ trợ
-/// đánh giá hôi miệng" (Mục 13.1, 17.1.2, 17.3.4, 17.3.5, 17.4.2, 17.6.3, 22.2)
-/// và yêu cầu theo dõi tình trạng - lên lịch nhắc nhở cá nhân hóa.
-///
-/// 8 bảng chuẩn hóa (3NF + Encrypted JSON Payload + Secure Delete):
-/// 1. `user_profiles`             : Hồ sơ giả danh hóa, tay thuận, mục tiêu chăm sóc, đồng ý (consent)
-/// 2. `assessments`               : Phiên đánh giá đa phương thức (4 mức, 3 nhóm nguyên nhân, giả hôi miệng, cảnh báo đỏ)
-/// 3. `assessment_tongue_regions` : Ma trận 6 vùng giải phẫu lưỡi WTCI (A..F: độ dày + độ bao phủ + màu rêu)
-/// 4. `assessment_causes`         : Danh sách nguyên nhân đóng góp đa nhãn (multi-label causes)
-/// 5. `assessment_answers`        : Đáp án bộ câu hỏi động (tách biệt theo câu hỏi để suy luận lịch chăm sóc)
-/// 6. `care_reminders`            : Lịch nhắc nhở thông minh (tăng thời gian chải răng, chải lưỡi, uống nước, tái khám...)
-/// 7. `care_activity_logs`        : Nhật ký tuân thủ chăm sóc hằng ngày (streak, thời lượng chải thực tế)
-/// 8. `privacy_audit_logs`        : Nhật ký bảo mật & quản lý dữ liệu cục bộ (Mục 17.6.3)
+/// Khai báo các bảng SQLite cho hồ sơ, đánh giá, chăm sóc và nhật ký bảo mật.
 class BreathCareSchema {
   const BreathCareSchema._();
 

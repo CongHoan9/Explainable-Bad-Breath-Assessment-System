@@ -8,9 +8,7 @@ import '../data/history/assessment_history_models.dart';
 import '../data/history/assessment_history_repository.dart';
 import 'theme/breath_care_theme.dart';
 
-/// =========================================================================
-/// GIAO DIỆN MÔ-ĐUN 7: LỊCH SỬ ĐÁNH GIÁ & THEO DÕI TIẾN TRIỂN ĐIỀU TRỊ
-/// =========================================================================
+/// Lọc lịch sử theo người, thời gian và mức đánh giá.
 class BreathCareHistoryScreen extends StatefulWidget {
   final Future<void> Function(AssessmentHistorySummary) onSelectAssessment;
   final VoidCallback onStartNewAssessment;
@@ -78,6 +76,7 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
     }
   }
 
+  // Xóa toàn bộ lịch sử của tài khoản, kể cả các lượt đang bị ẩn do lọc.
   void _confirmClearAll() {
     showDialog<void>(
       context: context,
@@ -221,11 +220,13 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
                 DropdownButtonFormField<String>(
                   key: ValueKey('type-$_type'),
                   initialValue: _type,
-                  decoration: const InputDecoration(labelText: 'Loại đánh giá'),
+                  decoration: const InputDecoration(
+                    labelText: 'Người được đánh giá',
+                  ),
                   items: const [
                     DropdownMenuItem(value: 'all', child: Text('Tất cả')),
-                    DropdownMenuItem(value: 'self', child: Text('Chính chủ')),
-                    DropdownMenuItem(value: 'other', child: Text('Chụp hộ')),
+                    DropdownMenuItem(value: 'self', child: Text('Tôi')),
+                    DropdownMenuItem(value: 'other', child: Text('Người khác')),
                     DropdownMenuItem(
                       value: 'legacy',
                       child: Text('Chưa xác nhận người'),
@@ -346,6 +347,7 @@ class _BreathCareHistoryScreenState extends State<BreathCareHistoryScreen> {
     final shownCount = visible.length.clamp(0, _visibleLimit);
     final hasMore = shownCount < visible.length;
     final identities = visible.map((item) => item.person?.key).toSet();
+    // Chỉ so sánh khi mọi lượt đang hiển thị thuộc cùng một người đã xác nhận.
     final canCompare = identities.length == 1 && !identities.contains(null);
     return Container(
       color: BreathCareColors.background,

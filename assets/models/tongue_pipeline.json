@@ -3,16 +3,29 @@
   "description": "Tongue detection and whole-tongue segmentation with separate photo quality and coating models.",
   "detection": {
     "architecture": "YOLO11n",
-    "asset": "models/research/yolo11n_tongue_surface_v3.onnx",
+    "asset": "models/research/yolo11n_tongue_detector_v4.onnx",
     "trained": true,
     "label_reference": "roboflow_tongue_surface_v3",
-    "sha256": "cc1a1f013f541b99708de71e37c4eeca2d4e980f51ca5ba2ff135172c2a282fc",
+    "sha256": "ce2bff4fec3b85cd767874b0d23175f6162f8d0c1dcb1c890d6afc734d76f13c",
+    "fine_tuning": {
+      "run": "detector_v4/calibrated",
+      "base_sha256": "cc1a1f013f541b99708de71e37c4eeca2d4e980f51ca5ba2ff135172c2a282fc",
+      "scope": "three classification heads only, bounding box branch frozen",
+      "negative_examples": "background crops outside source labels",
+      "selected_on": "val"
+    },
     "input_size": 320,
     "confidence": 0.15,
     "classes": [
       "tongue"
     ],
-    "dataset": "tongue segmentation v3; source-image grouped split; subject IDs unavailable"
+    "dataset": "tongue segmentation v3; source-image grouped split; subject IDs unavailable",
+    "quantization": {
+      "source_sha256": "9f326b0226e0ea538e8ea9e8a2fdd6d6764c670fbe022ae298b90280dcbdf08c",
+      "format": "INT8 per output channel, FP32 compute",
+      "tensors": 88
+    },
+    "bytes": 2796963
   },
   "quality": {
     "architecture": "MobileNetV3-Small",
@@ -20,7 +33,7 @@
     "asset": "models/research/mobilenet_iqa_auto.onnx",
     "trained": true,
     "label_reference": "automatic_rules_and_synthetic_interventions_not_human_confirmed",
-    "sha256": "89f6abfa81b77184a5abb5e67c860649fa31125f37bc41aad369bdab72bb51fe",
+    "sha256": "3d22541d562d0f3661db98343de3a6f29ee35038cdf80efc64fadabdac455c53",
     "input_size": 224,
     "classes": [
       "no_tongue",
@@ -66,21 +79,33 @@
       ],
       "validation_images": 96,
       "analysis_max_side": 1024
-    }
+    },
+    "quantization": {
+      "source_sha256": "89f6abfa81b77184a5abb5e67c860649fa31125f37bc41aad369bdab72bb51fe",
+      "format": "INT8 per output channel, FP32 compute",
+      "tensors": 54
+    },
+    "bytes": 1646679
   },
   "segmentation": {
     "architecture": "Mobile U-Net 3-class",
     "asset": "models/research/mobile_unet.onnx",
     "trained": true,
     "label_reference": "proxy_color_difference",
-    "sha256": "00eed31d88ed23773f7230ffce86f8880cfdc121a9696ae631ec5d65aa833adb",
+    "sha256": "5ebad40a3058ee7e5de3321f5546899d709fbda0f939f40b5179296eaf5433cb",
     "input_size": 320,
     "input_space": "full_image",
     "classes": [
       "Background",
       "Tongue Body",
       "Color Difference Candidate"
-    ]
+    ],
+    "quantization": {
+      "source_sha256": "00eed31d88ed23773f7230ffce86f8880cfdc121a9696ae631ec5d65aa833adb",
+      "format": "INT8 per output channel, FP32 compute",
+      "tensors": 62
+    },
+    "bytes": 1126476
   },
   "bundle_mode": "roboflow_tongue_surface_v3",
   "bundle_reference": "roboflow_tongue_surface_v3_with_existing_quality_and_coating",
@@ -90,13 +115,19 @@
     "asset": "models/research/mobile_unet_capture_v4.onnx",
     "input_size": 320,
     "label_reference": "roboflow_tongue_surface_v3",
-    "sha256": "a3b228642b9044b03393b313450f78c00d21e913a1ae4fc28feb25a3dbdba484",
+    "sha256": "7c10748c53ff2713756f6202bfc36a96da468b490890b24daef25d26b9bd3795",
     "dataset": "tongue segmentation v3; source-image grouped split; subject IDs unavailable",
     "fine_tuning": {
       "run": "tongue_capture_finetune_v4",
       "selected_on": "val",
       "source_image_split_unchanged": true,
       "subject_independence_verified": false
-    }
+    },
+    "quantization": {
+      "source_sha256": "a3b228642b9044b03393b313450f78c00d21e913a1ae4fc28feb25a3dbdba484",
+      "format": "INT8 per output channel, FP32 compute",
+      "tensors": 62
+    },
+    "bytes": 1131387
   }
 }

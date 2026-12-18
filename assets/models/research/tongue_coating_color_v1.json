@@ -48,12 +48,15 @@
     "multi_label": true
   },
   "onnx": {
-    "sha256": "52d869e5d65186636155c199e6d9584f60c1f87ce78c742fc74e6704bcc37367",
-    "bytes": 16818636,
+    "sha256": "9a90201e33984c976e073886a3d672f9aa85aa02a0de5ac79cd4f4ef7eb30588",
+    "bytes": 4397250,
     "onnx_checker": "passed",
     "cpu_inference": "passed",
-    "max_test_logit_error": 4.5299530029296875e-05,
-    "test_images_checked": 8
+    "quantization": {
+      "source_sha256": "52d869e5d65186636155c199e6d9584f60c1f87ce78c742fc74e6704bcc37367",
+      "format": "INT8 per output channel, FP32 compute",
+      "tensors": 64
+    }
   },
   "label_reference": "roboflow_tongue_coating_color_v2_image_labels",
   "limits": [

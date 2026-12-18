@@ -37,6 +37,7 @@ class _Visit {
       tongue.posteriorCoveragePercent?.isFinite == true
       ? tongue.posteriorCoveragePercent!.clamp(0.0, 100.0)
       : null;
+  // Độ phủ một phần ba sau lưỡi đóng góp tối đa 35 điểm.
   late final double? image = coverage == null ? null : coverage! * 35 / 100;
   late final bool highCoating = (image ?? 0) >= 18;
   bool q(int n, String option) => answers['BC_Q$n']?.contains(option) == true;
@@ -82,6 +83,7 @@ class _Visit {
 
   FullAssessmentResult initial() {
     final scores = WeightedQuestionnaire.points(answers);
+    // Nhóm khoang miệng tối đa 45 điểm, nhóm còn lại tối đa 20 điểm.
     final oral = [
       7,
       8,
@@ -96,6 +98,7 @@ class _Visit {
       5,
       6,
     ].fold<double>(0, (sum, n) => sum + scores['BC_Q$n']!);
+    // Thiếu điểm ảnh thì chưa xếp mức. Chỉ làm tròn sau khi cộng.
     final total = image == null ? null : (image! + oral + extra).round();
     final level = switch (total) {
       null || <= 20 => 0,
@@ -140,6 +143,7 @@ class _Visit {
         oral >= 20;
     final factors = signs('BC_Q15');
     // Bảng điều kiện chi tiết dùng <20 cho L1. Như vậy không bị hở dải 18–19,9.
+    // Xét theo thứ tự ưu tiên để chọn một lời giải thích chính.
     final (branch, reason) = switch (image) {
       null => ('Chưa đủ dữ liệu', photo),
       >= 18 when oral >= 20 => (
@@ -243,6 +247,7 @@ class _Visit {
     );
   }
 
+  // Lượt theo dõi so sánh tiến triển và không tạo tổng điểm mới.
   FullAssessmentResult followUp(
     AssessmentHistorySummary previous,
     int daysUntilFull,
@@ -292,6 +297,7 @@ class _Visit {
         'Hãy đối chiếu cảm nhận của bạn với ảnh lưỡi và các phản hồi gần đây.',
       ),
     };
+    // Giữ mốc của lần đầy đủ dù đã có nhiều lượt theo dõi.
     final baseline =
         previous.baselinePosteriorCoverage ??
         (previous.isFollowUp ? null : previous.posteriorCoverage);

@@ -5,7 +5,7 @@ import '../model/questionnaire_models.dart';
 import 'components/screen_entrance.dart';
 import 'theme/breath_care_theme.dart';
 
-/// Logic chọn / bỏ chọn đáp án tuân thủ luật độc quyền và số câu tối đa
+/// Xử lý chọn một, chọn nhiều và đáp án loại trừ như “Không có”.
 Set<String> toggleSelection({
   required Question question,
   required Set<String> currentSelections,
@@ -39,7 +39,7 @@ Set<String> toggleSelection({
   return result;
 }
 
-/// Direct jumps allow review. Forward navigation visits only incomplete items.
+/// Cho xem lại từng câu và chuyển nhanh đến câu còn thiếu.
 class BreathCareQuizScreen extends StatefulWidget {
   final List<Question>? questions;
   final VoidCallback onBack;
@@ -91,6 +91,7 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
     );
     _updateDetail(question);
     _questions = WeightedQuestionnaire.visible(_form, _answersState);
+    // Bỏ đáp án cũ nếu người dùng đổi giữa có và không dùng bàn chải.
     for (final q in _questions.where((q) => q.isBrushingOnly)) {
       final answers = _answersState[q.id];
       if (answers == null || q.validateSelection(answers)) continue;
@@ -100,6 +101,7 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
     }
   }
 
+  // Mỗi lựa chọn yêu cầu ghi rõ phải có nội dung riêng.
   void _updateDetail(Question q) {
     final inputs = _detailInputs[q.id] ?? {};
     final selected = _answersState[q.id] ?? {};
@@ -149,8 +151,7 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
     setState(() => _isReviewMode = true);
   }
 
-  // Start at the next number, then wrap once to catch skipped questions.
-  // Never send the user back to the same page when it's the only gap.
+  // Tìm vòng từ câu kế tiếp, bỏ qua chính câu đang xem.
   int? _nextMissing(List<bool> answered) {
     final start = _isReviewMode ? 0 : _currentIndex + 1;
     final count = _isReviewMode ? answered.length : answered.length - 1;
@@ -161,6 +162,7 @@ class _BreathCareQuizScreenState extends State<BreathCareQuizScreen> {
     return null;
   }
 
+  // Chỉ cho gửi khi đủ câu trả lời và ảnh đã phân tích xong.
   bool get _canSubmit =>
       _allQuestionsAnswered &&
       !widget.isSaving &&

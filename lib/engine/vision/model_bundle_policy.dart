@@ -1,4 +1,4 @@
-/// Experimental bundles keep their real provenance; they never masquerade as confirmed labels.
+/// Kiểm tra nguồn nhãn của từng mô hình trước khi cho phép sử dụng.
 class ModelBundlePolicy {
   const ModelBundlePolicy._();
 

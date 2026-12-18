@@ -1,7 +1,9 @@
+import 'dart:convert';
 import 'dart:math' as math;
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
+import 'package:crypto/crypto.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobileapp/data/history/assessment_history_repository.dart';
@@ -119,6 +121,75 @@ void main() {
   tearDown(() {
     AIModelRegistry.resetToDefaults();
     AssessmentHistoryRepository.clearAll();
+  });
+
+  test('Bundled tongue detector matches the ONNX manifest', () async {
+    final manifest = jsonDecode(
+      await rootBundle.loadString('assets/models/tongue_pipeline.json'),
+    ) as Map<String, dynamic>;
+    final detector = manifest['detection'] as Map<String, dynamic>;
+    final data = await rootBundle.load('assets/${detector['asset']}');
+    final bytes = data.buffer.asUint8List(data.offsetInBytes, data.lengthInBytes);
+    expect(sha256.convert(bytes).toString(), detector['sha256']);
+    expect(detector['classes'], ['tongue']);
+    expect(detector['input_size'], 320);
+    expect(detector['confidence'], 0.15);
+  });
+
+  test('Weak photo detections require matching full-image U-Net evidence', () async {
+    const channel = MethodChannel('com.example.mobileapp/onnx_runtime');
+    const side = 320;
+    final rgb = RgbImage(
+      width: side,
+      height: side,
+      pixels: Int32List(side * side),
+    );
+    var score = .10;
+    var shift = 0;
+    var surfaceCalls = 0;
+    TonguePipelineRepository.reset();
+    binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, (call) async {
+      if (call.method == 'ping') return true;
+      if (call.method == 'closeSession') return null;
+      final args = call.arguments as Map;
+      if (call.method == 'loadSession') return args['assetPath'];
+      final key = args['sessionKey'] as String;
+      if (key.contains('yolo11n')) {
+        return {
+          'shape': [1, 5, 1],
+          'values': [160.0, 160.0, 100.0, 160.0, score],
+        };
+      }
+      expect(key, endsWith('mobile_unet_capture_v4.onnx'));
+      surfaceCalls++;
+      final logits = Float32List(2 * side * side);
+      for (var y = 80; y < 240; y++) {
+        final start = side * side + y * side + 110 + shift;
+        logits.fillRange(start, start + 100, 1);
+      }
+      return {'shape': [1, 2, side, side], 'values': logits};
+    });
+    addTearDown(() {
+      TonguePipelineRepository.reset();
+      binding.defaultBinaryMessenger.setMockMethodCallHandler(channel, null);
+    });
+    Future<AnalysisStatus> locate() async {
+      final result = await TonguePipelineRepository.analyzeRgbImage(
+        rgb,
+        importedPhoto: true,
+        verifyTongue: true,
+        localizationOnly: true,
+      );
+      return result.analysis.status;
+    }
+
+    expect(await TonguePipelineRepository.detectLiveTongue(rgb), isNull);
+    expect(await locate(), AnalysisStatus.needsLandmarks);
+    shift = 25; // IoU = 0,60. Đủ cho khung thường nhưng thiếu cho khung yếu.
+    expect(await locate(), AnalysisStatus.rejected);
+    score = .02;
+    expect(await locate(), AnalysisStatus.rejected);
+    expect(surfaceCalls, 2);
   });
 
   test('Benchmark 1: JSON Pack Ingestion & Integrity', () {
@@ -965,7 +1036,7 @@ void main() {
       ]);
       expect(detections, everyElement(isNotNull));
       expect(loadedOnnxAssets, [
-        'assets/models/research/yolo11n_tongue_surface_v3.onnx',
+        'assets/models/research/yolo11n_tongue_detector_v4.onnx',
       ]);
       final recorder = ui.PictureRecorder();
       ui.Canvas(recorder)

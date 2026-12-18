@@ -3,6 +3,7 @@ import 'dart:convert';
 import 'package:crypto/crypto.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 
+/// Ghi nhớ việc xem hoặc bỏ qua hướng dẫn riêng cho từng tài khoản.
 class UserGuidePreferences {
   const UserGuidePreferences();
 
@@ -26,7 +27,7 @@ class UserGuidePreferences {
         value: completed ? 'completed' : 'dismissed',
       );
     } on Exception {
-      // The menu always allows replay even when preferences cannot be saved.
+      // Nếu lưu lỗi, người dùng vẫn có thể mở lại hướng dẫn từ menu.
     }
   }
 }

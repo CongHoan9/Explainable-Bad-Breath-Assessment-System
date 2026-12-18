@@ -21,6 +21,7 @@ import 'theme/breath_care_theme.dart';
 
 enum CameraStage { guide, capture, analyzing, adjust, confirmation }
 
+/// Hướng dẫn chụp, nhận diện lưỡi và cho chỉnh hướng trước khi chọn người.
 class BreathCareCameraScreen extends StatefulWidget {
   final VoidCallback onBackToHome;
   final ValueChanged<RecognizedTongueCapture> onProceedToQuiz;
@@ -80,6 +81,9 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
   bool _scanning = false;
   int _scanEpoch = 0;
   bool _autoCapture = true;
+  Duration _retryAfter = Duration.zero;
+  Duration _focusAfter = Duration.zero;
+  int _failedShots = 0;
   bool _liveUnavailable = false;
   bool _guideOpen = false;
   Size _viewport = Size.zero;
@@ -280,6 +284,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     });
   }
 
+  // Kiểm tra khung hình trực tiếp để hướng dẫn căn máy và tự chụp.
   Future<void> _scanFrame(CameraController camera, CameraImage frame) async {
     final epoch = _scanEpoch;
     bool isCurrent() =>
@@ -293,6 +298,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         _autoCapture &&
         !_liveUnavailable;
     final now = _scanClock.elapsed;
+    if (now < _retryAfter) return;
     if (!isCurrent() || _scanning || now < _nextScan || _viewport.isEmpty) {
       return;
     }
@@ -329,6 +335,33 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
           ? project(detection)
           : null;
       var status = _scanGate.check(box, guide, confidence, now);
+      if (detection != null &&
+          (status == LiveTongueStatus.steady ||
+              status == LiveTongueStatus.capture)) {
+        final issue = livePhotoIssue(image, detection.box);
+        if (issue != null) {
+          status = issue;
+          _scanGate.reset();
+        }
+        if (now >= _focusAfter &&
+            camera.value.focusPointSupported &&
+            (issue == LiveTongueStatus.blurry ||
+                _scanGate.progress == 0 && issue == null)) {
+          _focusAfter = now + const Duration(seconds: 2);
+          final center = box!.center;
+          try {
+            await camera.setFocusPoint(
+              Offset(
+                (center.dx / viewport.width).clamp(0.0, 1.0),
+                (center.dy / viewport.height).clamp(0.0, 1.0),
+              ),
+            );
+          } on CameraException catch (e) {
+            debugPrint('Focus unavailable: ${e.code}');
+          }
+          if (!isCurrent()) return;
+        }
+      }
       if (status == LiveTongueStatus.capture && detection != null) {
         final surface = await TonguePipelineRepository.confirmLiveTongue(
           image,
@@ -343,11 +376,14 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         box = surface == null ? null : project(surface);
         status = _scanGate.confirmSurface(box, guide, confidence);
       }
-      if (box != _liveBox || status != _liveStatus) {
+      if (box != _liveBox ||
+          status != _liveStatus ||
+          status == LiveTongueStatus.steady ||
+          _photoIssue != null) {
         setState(() {
           _liveBox = box;
           _liveStatus = status;
-          if (status == LiveTongueStatus.steady) _photoIssue = null;
+          _photoIssue = null;
         });
       }
       if (status == LiveTongueStatus.capture) {
@@ -365,15 +401,53 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     }
   }
 
+  String get _alignMessage {
+    if (_liveBox == null || _viewport.isEmpty) {
+      return 'Đưa cả gốc và đầu lưỡi vào khung.';
+    }
+    final delta = _liveBox!.center - liveTongueGuide(_viewport).center;
+    final direction = delta.dx.abs() > delta.dy.abs()
+        ? (delta.dx < 0 ? 'sang phải →' : 'sang trái ←')
+        : (delta.dy < 0 ? 'xuống dưới ↓' : 'lên trên ↑');
+    return 'Lưỡi lệch khung. Dịch lưỡi $direction';
+  }
+
+  Color get _statusColor {
+    if (_photoIssue != null) return const Color(0xFFB42318);
+    if (!_autoCapture || _liveUnavailable || _cameraController == null) {
+      return BreathCareColors.primaryDark;
+    }
+    return switch (_liveStatus) {
+      LiveTongueStatus.steady ||
+      LiveTongueStatus.capture => const Color(0xFF087443),
+      LiveTongueStatus.align ||
+      LiveTongueStatus.closer ||
+      LiveTongueStatus.farther ||
+      LiveTongueStatus.moving => const Color(0xFF994600),
+      _ => const Color(0xFFB42318),
+    };
+  }
+
   String get _captureMessage {
     if (_isTakingPhoto) return 'Đang chụp ảnh…';
     if (_photoIssue != null) return _photoIssue!;
-    if (!_autoCapture || _liveUnavailable || _cameraController == null) {
+    if (_autoCapture && _liveUnavailable && _cameraController != null) {
+      return 'Tự chụp chưa khả dụng. Căn lưỡi vào giữa rồi bấm chụp.';
+    }
+    if (!_autoCapture || _cameraController == null) {
       return 'Đặt lưỡi vào giữa khung rồi bấm chụp.';
     }
     return switch (_liveStatus) {
-      LiveTongueStatus.searching => 'Đưa lưỡi vào khung để tự chụp.',
-      LiveTongueStatus.align => 'Đưa cả gốc và đầu lưỡi vào trong khung.',
+      LiveTongueStatus.searching =>
+        'Chưa thấy rõ lưỡi. Đưa toàn bộ lưỡi vào khung.',
+      LiveTongueStatus.moving => 'Máy đang rung. Giữ yên để tự chụp.',
+      LiveTongueStatus.farther => 'Quá gần. Lùi máy để thấy trọn viền lưỡi.',
+      LiveTongueStatus.dark => 'Ảnh quá tối. Quay về nơi có ánh sáng đều.',
+      LiveTongueStatus.bright => 'Quá sáng. Tránh nguồn sáng trực tiếp.',
+      LiveTongueStatus.glare =>
+        'Bề mặt bị lóa. Tắt flash hoặc đổi góc chiếu sáng.',
+      LiveTongueStatus.blurry => 'Ảnh chưa nét. Giữ yên để máy lấy nét.',
+      LiveTongueStatus.align => _alignMessage,
       LiveTongueStatus.closer => 'Đưa lưỡi ra thêm hoặc dịch máy lại gần.',
       LiveTongueStatus.steady ||
       LiveTongueStatus.capture => 'Giữ yên, máy sẽ tự chụp.',
@@ -414,6 +488,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
   Future<void> _pickImageFromGallery() =>
       _runPhoto(widget.pickPhoto, gallery: true);
 
+  // Ảnh từ camera và thư viện dùng chung bước nhận diện.
   Future<void> _runPhoto(
     Future<XFile?> Function() getPhoto, {
     bool gallery = false,
@@ -452,18 +527,48 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         return;
       }
       if (outcome.capture case final capture? when capture.preview != null) {
+        if (automatic) {
+          final quality = OnnxTonguePostCaptureEvaluator.evaluateAnalysis(
+            capture.snapshot.image,
+            capture.snapshot.analysis,
+            importedPhoto: true,
+          );
+          if (!quality.isPassed) {
+            capture.dispose();
+            _showPhotoIssue(
+              !quality.isFullCoverage
+                  ? 'Chưa thấy trọn lưỡi. Căn lại trong khung để tự chụp.'
+                  : !quality.isLightingGood
+                  ? 'Ánh sáng chưa đạt. Tránh bóng tối và ánh sáng trực tiếp.'
+                  : !quality.isSharp
+                  ? 'Ảnh bị mờ. Giữ yên để máy lấy nét và tự chụp lại.'
+                  : quality.rejectionReason ?? 'Căn lại lưỡi để tự chụp.',
+            );
+            return;
+          }
+          _failedShots = 0;
+          // Ảnh tự chụp đủ sáu vùng và rõ hướng có thể bỏ qua bước chỉnh tay.
+          if (capture.directionDetected &&
+              capture.preview!.regionCenters.length == 6) {
+            _photoRequest++; // Navigation owns the image. Do not reopen the camera.
+            unawaited(HapticFeedback.lightImpact());
+            widget.onProceedToQuiz(capture);
+            return;
+          }
+          _axisIssue =
+              'Chưa chắc hướng lưỡi. Kiểm tra cuống ở trên và chóp ở dưới.';
+        }
         _showConfirmation(capture);
         return;
       }
       outcome.capture?.dispose();
       if (gallery && bytes.length >= 8) {
-        // A sideways import may fail before the model even produces a mask.
-        // Keep a bounded in-memory copy so the user can rotate and retry.
+        // Giữ ảnh nhập bị xoay để người dùng chỉnh hướng và nhận diện lại.
         ui.Image? decoded;
         try {
           decoded = (await TonguePipelineRepository.decodeImageBytes(bytes)).$1;
         } catch (_) {
-          // Invalid input still follows the existing camera error path.
+          // Ảnh không đọc được sẽ đi theo luồng báo lỗi bên dưới.
         }
         if (!isCurrent()) {
           decoded?.dispose();
@@ -494,7 +599,12 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         setState(() {
           _isTakingPhoto = false;
           if (automatic && _stage != CameraStage.confirmation) {
-            _autoCapture = false;
+            _retryAfter = _scanClock.elapsed + const Duration(seconds: 2);
+            if (++_failedShots >= 3) {
+              _autoCapture = false;
+              _photoIssue =
+                  'Tự chụp đã tạm dừng sau 3 lần. Căn lại lưỡi rồi bấm chụp hoặc bật lại tự chụp.';
+            }
           }
           if (!gallery && _stage != CameraStage.confirmation) _closeCamera();
           if (_stage != CameraStage.confirmation &&
@@ -584,7 +694,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
           ? await capture.resetPreview(_initialAxis!)
           : await capture.rotatePreview(degrees);
     } catch (_) {
-      // Keep the previous valid preview available for manual correction.
+      // Giữ bản xem trước gần nhất nếu xoay ảnh thất bại.
     }
     if (!mounted || !identical(_pendingCapture, capture)) {
       next?.dispose();
@@ -615,6 +725,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
       _isTakingPhoto = false;
       _photoIssue = null;
       _autoCapture = true;
+      _failedShots = 0;
       _resetScan();
       _stage = CameraStage.capture;
     });
@@ -642,6 +753,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     });
   }
 
+  // Nhận cuống và chóp, hoặc hai đầu rãnh chữ V rồi đến chóp.
   Future<void> _markAxisPoint(NormalizedPoint photoPoint) async {
     final capture = _pendingCapture;
     if (capture == null || !_markingAxis || _aligningAxis) return;
@@ -686,7 +798,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
               sourcePoint,
             );
     } catch (_) {
-      // Restore the editing controls if the corrected preview cannot render.
+      // Cho phép chỉnh lại nếu không dựng được ảnh xem trước.
       if (mounted && identical(_pendingCapture, capture)) {
         setState(() {
           _aligningAxis = false;
@@ -819,7 +931,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
               children: [
                 CircularProgressIndicator(color: BreathCareColors.primary),
                 SizedBox(height: 16),
-                Text('Đang nhận diện vùng lưỡi…'),
+                Text('Đang căn thẳng lưỡi và kiểm tra ảnh…'),
               ],
             ),
           ),
@@ -958,7 +1070,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
               top: false,
               child: LayoutBuilder(
                 builder: (context, size) {
-                  // Keep the photo in view even on short or landscape displays.
+                  // Giữ ảnh trong tầm nhìn khi màn hình thấp hoặc nằm ngang.
                   if (size.maxWidth >= 530 && size.maxHeight < 440) {
                     return Row(
                       children: [
@@ -1405,9 +1517,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                                 child: CustomPaint(
                                   painter: _LiveTongueGuidePainter(
                                     box: _autoCapture ? _liveBox : null,
-                                    ready:
-                                        _isTakingPhoto ||
-                                        _liveStatus == LiveTongueStatus.steady,
+                                    color: _statusColor,
                                   ),
                                 ),
                               );
@@ -1435,37 +1545,54 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                   vertical: 6,
                 ),
                 decoration: BoxDecoration(
-                  color: BreathCareColors.surface,
+                  color: Color.alphaBlend(
+                    _statusColor.withValues(alpha: .07),
+                    Colors.white,
+                  ),
                   borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: BreathCareColors.borderStrong),
+                  border: Border.all(color: _statusColor),
                 ),
-                child: Row(
-                  mainAxisAlignment: MainAxisAlignment.center,
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Icon(
-                      _photoIssue == null
-                          ? Icons.check_circle
-                          : Icons.error_outline,
-                      size: 16,
-                      color: _photoIssue == null
-                          ? BreathCareColors.primaryDark
-                          : BreathCareColors.alertText,
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Semantics(
-                        liveRegion: _photoIssue != null,
-                        child: Text(
-                          _captureMessage,
-                          textAlign: TextAlign.center,
-                          style: const TextStyle(
-                            fontSize: 11.5,
-                            color: BreathCareColors.textPrimary,
-                            height: 1.32,
+                    Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          _photoIssue != null
+                              ? Icons.error_outline
+                              : _liveStatus == LiveTongueStatus.steady ||
+                                    _liveStatus == LiveTongueStatus.capture
+                              ? Icons.check_circle
+                              : Icons.info_outline,
+                          color: _statusColor,
+                          size: 21,
+                        ),
+                        const SizedBox(width: 8),
+                        Flexible(
+                          child: Semantics(
+                            liveRegion: true,
+                            child: Text(
+                              _captureMessage,
+                              textAlign: TextAlign.center,
+                              style: TextStyle(
+                                fontSize: 14,
+                                fontWeight: FontWeight.w600,
+                                color: _statusColor,
+                                height: 1.25,
+                              ),
+                            ),
                           ),
                         ),
-                      ),
+                      ],
                     ),
+                    if (_liveStatus == LiveTongueStatus.steady) ...[
+                      const SizedBox(height: 5),
+                      LinearProgressIndicator(
+                        value: _scanGate.progress,
+                        color: _statusColor,
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -1552,6 +1679,8 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
               ? null
               : () => setState(() {
                   _autoCapture = !_autoCapture;
+                  _failedShots = 0;
+                  _retryAfter = Duration.zero;
                   _photoIssue = null;
                   _resetScan();
                 }),
@@ -1737,11 +1866,11 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
               ),
               _CaptureStep(
                 title: '2. Kiểm tra sáu vùng',
-                text: 'Kiểm tra trục dọc theo rãnh giữa. Nếu thấy rõ rãnh chữ V, chạm lần lượt hai đầu rãnh rồi chạm chóp lưỡi. Nếu không, dùng giữa viền sau nhìn thấy và chóp lưỡi. A, B, C ở nửa sau và D, E, F ở nửa trước.',
+                text: 'Ảnh tự chụp đủ rõ sẽ được căn thẳng và chuyển tiếp. Nếu máy chưa xác định được hướng, hãy kiểm tra trục dọc theo rãnh giữa. Nếu thấy rõ rãnh chữ V, chạm lần lượt hai đầu rãnh rồi chạm chóp lưỡi. Nếu không, dùng giữa viền sau nhìn thấy và chóp lưỡi. A, B, C ở nửa sau và D, E, F ở nửa trước.',
               ),
               _CaptureStep(
                 title: '3. Xác nhận đúng người',
-                text: 'Nhấn Tiếp tục, xác nhận người trong ảnh rồi mở bảng hỏi. Trong lúc bạn trả lời, ứng dụng kiểm tra độ nét, ánh sáng và ước tính phần rêu trong từng vùng.',
+                text: 'Xác nhận người trong ảnh rồi mở bảng hỏi. Trong lúc bạn trả lời, ứng dụng kiểm tra độ nét, ánh sáng và ước tính phần rêu trong từng vùng.',
               ),
               _CaptureStep(
                 title: '4. Xem kết quả',
@@ -2134,10 +2263,10 @@ class _DialogStepRow extends StatelessWidget {
 }
 
 class _LiveTongueGuidePainter extends CustomPainter {
-  const _LiveTongueGuidePainter({required this.box, required this.ready});
+  const _LiveTongueGuidePainter({required this.box, required this.color});
 
   final Rect? box;
-  final bool ready;
+  final Color color;
 
   @override
   void paint(Canvas canvas, Size size) {
@@ -2151,7 +2280,7 @@ class _LiveTongueGuidePainter extends CustomPainter {
     canvas.drawRRect(
       window,
       Paint()
-        ..color = ready ? const Color(0xFF62EBB3) : const Color(0xBFFFFFFF)
+        ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2,
     );
@@ -2160,7 +2289,7 @@ class _LiveTongueGuidePainter extends CustomPainter {
     canvas.drawRRect(
       RRect.fromRectAndRadius(tongue, const Radius.circular(5)),
       Paint()
-        ..color = ready ? const Color(0xFF62EBB3) : const Color(0xFFFFD180)
+        ..color = color
         ..style = PaintingStyle.stroke
         ..strokeWidth = 2.5,
     );
@@ -2168,5 +2297,5 @@ class _LiveTongueGuidePainter extends CustomPainter {
 
   @override
   bool shouldRepaint(covariant _LiveTongueGuidePainter oldDelegate) =>
-      box != oldDelegate.box || ready != oldDelegate.ready;
+      box != oldDelegate.box || color != oldDelegate.color;
 }

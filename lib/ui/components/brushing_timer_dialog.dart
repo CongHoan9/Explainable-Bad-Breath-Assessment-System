@@ -17,11 +17,7 @@ class BrushingTimerResult {
   });
 }
 
-/// =========================================================================
-/// BỘ ĐẾM GIỜ CHẢI RĂNG & CHẢI LƯỠI HƯỚNG DẪN THEO VÙNG (INTERACTIVE TIMER)
-/// =========================================================================
-/// Hỗ trợ tính năng "tăng thời gian chải răng" (2 phút -> 2p30 -> 3 phút) và
-/// tự động ghi nhận thời lượng thực tế vào bảng `care_activity_logs` (SQLite).
+/// Hướng dẫn chải theo từng vùng và trả về thời gian thực tế khi người dùng lưu.
 class BrushingTimerDialog extends StatefulWidget {
   final int initialTargetSeconds;
 

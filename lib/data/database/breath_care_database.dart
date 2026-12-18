@@ -11,13 +11,7 @@ import 'breath_care_schema.dart';
 import 'care_tracking_models.dart';
 import 'local_payload_cipher.dart';
 
-/// =========================================================================
-/// LÕI CƠ SỞ DỮ LIỆU SQLITE BREATHCARE AI (LOCAL ENCRYPTED SQLITE ENGINE)
-/// =========================================================================
-/// - Hỗ trợ đa nền tảng: Android/iOS (`sqflite`) và Desktop/Test (`sqflite_common_ffi`).
-/// - Bật `PRAGMA foreign_keys = ON` và `PRAGMA secure_delete = ON` (ghi đè byte 0 khi xóa).
-/// - Mã hóa xác thực (Encrypt-then-MAC) cho toàn bộ payload nhạy cảm lưu trữ tại chỗ.
-/// - Ghi nhật ký kiểm toán cục bộ (`privacy_audit_logs`) & hỗ trợ xuất/xóa sạch dữ liệu.
+/// Quản lý SQLite theo tài khoản, mã hóa trường nhạy cảm và xuất dữ liệu.
 class BreathCareDatabase {
   static BreathCareDatabase _instance = BreathCareDatabase._internal();
   static BreathCareDatabase get instance => _instance;
@@ -62,8 +56,7 @@ class BreathCareDatabase {
     _instance = BreathCareDatabase._internal();
   }
 
-  /// Keep the original database with the one pre-existing password account.
-  /// New accounts each get their own SQLite file, keys and export directory.
+  /// Tài khoản cũ giữ dữ liệu gốc. Tài khoản mới có tệp SQLite và khóa riêng.
   static Future<void> selectAccount(
     String? storageId, {
     bool usesLegacyData = false,
@@ -86,7 +79,7 @@ class BreathCareDatabase {
       isGuest: storageId == null,
     );
     if (storageId != null) {
-      // Sqflite reuses open handles for the same on-disk path by default.
+      // Sqflite có thể dùng lại kết nối khi mở cùng đường dẫn.
       if (usesLegacyData &&
           previous.accountStorageId == null &&
           previous.isOpen) {
@@ -361,8 +354,7 @@ class BreathCareDatabase {
     });
   }
 
-  /// Xóa sạch toàn bộ dữ liệu cá nhân theo quyền của chủ thể dữ liệu (Mục 17.6.3),
-  /// bật `secure_delete`, chạy `VACUUM` để xóa dấu vết vật lý và tái tạo hồ sơ trống.
+  /// Xóa dữ liệu trong SQLite và tùy chọn tạo lại hồ sơ cùng lịch mặc định.
   Future<void> secureWipeAllData({bool reseedDefaults = true}) async {
     final db = await database;
     await db.transaction((txn) async {
@@ -404,7 +396,7 @@ class BreathCareDatabase {
     return counts;
   }
 
-  /// Xuất toàn bộ dữ liệu hồ sơ giả danh hóa sang JSON chuẩn lâm sàng (Mục 17.6.3 & Hồ sơ).
+  /// Bản JSON chứa dữ liệu đã giải mã, có thể gồm cả ảnh và thông tin cá nhân.
   Future<String> exportClinicalBundleJson() async {
     final db = await database;
     final profiles = await db.query(BreathCareSchema.tableUserProfiles);

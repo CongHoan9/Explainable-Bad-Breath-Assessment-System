@@ -19,13 +19,7 @@ class PreprocessedModelInput {
   });
 }
 
-/// =========================================================================
-/// BỘ TIỀN XỬ LÝ & NÉN ẢNH LÂM SÀNG CHỐNG TRÀN BỘ NHỚ (OOM-SAFE PREPROCESSOR)
-/// =========================================================================
-/// Tuân thủ mục 17.3, 17.4.2 của Đề cương và docs/Gemini.md:
-/// - Nén và hạ mẫu an toàn từ ảnh độ phân giải cao về kích thước chuẩn 192x192.
-/// - Cắt trung tâm hình vuông (Aspect-Ratio Center Crop).
-/// - Chuẩn hóa màu sắc Gray-World Chromatic Normalization (D65) in-place trên mảng phẳng 1D.
+/// Cắt vuông từ tâm, thu nhỏ và cân bằng màu ảnh trước khi phân tích.
 class ClinicalImagePreprocessor {
   const ClinicalImagePreprocessor._();
 

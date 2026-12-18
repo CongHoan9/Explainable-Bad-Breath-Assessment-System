@@ -5,7 +5,7 @@ import 'tongue_mask_visualizer.dart';
 import 'vision_types.dart';
 import 'tongue_portrait.dart';
 
-/// Upright preview with a reversible mapping to the original pixel mask.
+/// Ảnh xem trước đã căn thẳng, cho phép đổi điểm chạm về tọa độ ảnh gốc.
 class TonguePhotoPreview {
   final ui.Image image;
   final TonguePortrait? portrait;
@@ -33,7 +33,13 @@ class TonguePhotoPreview {
     TongueLandmarks axis, {
     required RegionDividerGeometry guides,
   }) {
-    final view = TonguePortrait.along(source.width, source.height, axis);
+    // Dùng cùng khung cắt với ảnh kết quả để giữ vị trí lưới sau xác nhận.
+    final view = TonguePortrait.along(
+      source.width,
+      source.height,
+      axis,
+      contour: contour.normalizedPoints,
+    );
     return TonguePhotoPreview(
       image: view.render(source),
       portrait: view,

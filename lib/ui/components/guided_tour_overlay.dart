@@ -18,7 +18,7 @@ class GuidedTourStep {
   final String description;
 }
 
-/// A modal walkthrough: highlighted controls advance the explanation only.
+/// Trong lúc hướng dẫn, chạm nút được tô sáng chỉ chuyển sang bước tiếp.
 class GuidedTourOverlay extends StatelessWidget {
   const GuidedTourOverlay({
     super.key,

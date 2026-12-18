@@ -1,9 +1,7 @@
 import '../model/questionnaire_models.dart';
 import 'question_pack_loader.dart';
 
-/// =========================================================================
-/// KHO DỮ LIỆU CUNG CẤP BỘ CÂU HỎI NẠP ĐỘNG TỪ JSON (DYNAMIC PACK INGESTION)
-/// =========================================================================
+/// Cung cấp câu hỏi từ gói JSON. Màn hình đánh giá dùng WeightedQuestionnaire.
 class QuestionnaireRepository {
   const QuestionnaireRepository._();
 

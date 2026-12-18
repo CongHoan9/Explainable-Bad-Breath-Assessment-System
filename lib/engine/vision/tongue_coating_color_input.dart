@@ -3,7 +3,7 @@ import 'dart:typed_data';
 
 import 'vision_types.dart';
 
-/// Black-background tongue input with Pillow-compatible bilinear downsampling.
+/// Tách lưỡi trên nền đen và thu nhỏ ảnh theo cách nội suy của Pillow.
 class TongueCoatingColorInput {
   const TongueCoatingColorInput._();
 

@@ -178,6 +178,7 @@ class BreathCareSplashScreen extends StatelessWidget {
   );
 }
 
+/// Hiển thị bốn trang giới thiệu, cho phép bỏ qua để đến màn hình chào.
 class BreathCareOnboardingScreen extends StatefulWidget {
   const BreathCareOnboardingScreen({
     super.key,
@@ -384,6 +385,7 @@ class _BreathCareOnboardingScreenState
   }
 }
 
+/// Cho phép đăng ký, đăng nhập hoặc khám phá trước với quyền khách.
 class BreathCareAuthWelcomeScreen extends StatefulWidget {
   const BreathCareAuthWelcomeScreen({
     super.key,

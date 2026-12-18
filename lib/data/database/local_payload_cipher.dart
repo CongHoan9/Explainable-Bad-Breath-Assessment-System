@@ -32,15 +32,7 @@ class EncryptedField {
   }
 }
 
-/// =========================================================================
-/// BỘ MÃ HÓA CỤC BỘ XÁC THỰC (AUTHENTICATED LOCAL CIPHER - ENCRYPT-THEN-MAC)
-/// =========================================================================
-/// Tuân thủ Đề cương Mục 17.4.2 ("SQLite mã hóa") và Mục 17.6.3 ("Bảo vệ dữ liệu
-/// cá nhân theo Luật Bảo vệ dữ liệu cá nhân & NĐ 356/2025/NĐ-CP"):
-/// - Khóa đối xứng 256-bit sinh bằng CSPRNG (`Random.secure()`), lưu tách biệt cục bộ.
-/// - Tách miền khóa mã hóa (encKey) và khóa xác thực (macKey) qua HMAC-SHA256.
-/// - Mã hóa dòng (CTR-HMAC-SHA256) với IV ngẫu nhiên 128-bit riêng cho từng bản ghi.
-/// - Xác thực toàn vẹn Encrypt-then-MAC với so sánh hằng thời gian (constant-time).
+/// Mã hóa từng trường với IV riêng và kiểm tra tính toàn vẹn bằng HMAC.
 class LocalPayloadCipher {
   static const String _keyFileName = '.breathcare_vault.key';
 

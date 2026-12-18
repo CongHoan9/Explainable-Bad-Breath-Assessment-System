@@ -21,7 +21,7 @@ typedef TongueRecognition = ({
   String? message,
 });
 
-/// Intermediate post-capture ONNX analysis state before the user confirms base/tip landmarks.
+/// Kết quả kiểm tra ảnh trước khi xác nhận trục lưỡi.
 class PostCaptureOnnxEvaluation {
   final CapturedTongueAnalysis snapshot;
   final EvaluationResult evaluation;
@@ -51,18 +51,20 @@ class PostCaptureOnnxEvaluation {
   }
 }
 
-/// The recognized tongue and preview image awaiting user confirmation.
+/// Ảnh đã nhận diện kèm bản xem trước để chỉnh mốc.
 class RecognizedTongueCapture {
   final CapturedTongueAnalysis snapshot;
   final ContourExtraction contour;
   final TongueLandmarks landmarks;
   final TonguePhotoPreview? preview;
+  final bool directionDetected;
 
   const RecognizedTongueCapture({
     required this.snapshot,
     required this.contour,
     required this.landmarks,
     this.preview,
+    this.directionDetected = false,
   });
 
   ui.Image? get capturedImage => snapshot.uiImage;
@@ -81,7 +83,7 @@ class RecognizedTongueCapture {
     return masks.labels[point.y.floor() * masks.width + point.x.floor()] > 0;
   }
 
-  /// Change the directed axis in source space. Never resample a previous edit.
+  /// Luôn xoay từ ảnh gốc để tránh giảm độ nét sau nhiều lần chỉnh.
   Future<RecognizedTongueCapture?> rotatePreview(int degrees) async {
     if (degrees.abs() == 180) {
       return _prepare(
@@ -96,7 +98,7 @@ class RecognizedTongueCapture {
     final cx = (landmarks.base.x + landmarks.tip.x) / 2;
     final cy = (landmarks.base.y + landmarks.tip.y) / 2;
     final x = math.sin(angle), y = math.cos(angle);
-    // Only the direction matters here. The visible mask supplies both limits.
+    // Trục chỉ cho biết hướng. Mặt nạ quyết định hai đầu vùng lưỡi.
     final length =
         math.min(
           math.min(cx, masks.width - cx) / math.max(x.abs(), 1e-9),
@@ -129,7 +131,7 @@ class RecognizedTongueCapture {
     }
     final axis = TongueGeometry.fromPosteriorLine(first, second, tip);
     if (axis == null) return null;
-    // The line between visible endpoints may cross the posterior notch.
+    // Đường nối hai đầu rãnh có thể đi qua phần lõm ở cuống.
     return _adjust(axis);
   }
 
@@ -167,8 +169,9 @@ class RecognizedTongueCapture {
   static Future<RecognizedTongueCapture?> _prepare(
     CapturedTongueAnalysis snapshot,
     ContourExtraction contour,
-    TongueLandmarks axis,
-  ) async {
+    TongueLandmarks axis, {
+    bool directionDetected = false,
+  }) async {
     final masks = snapshot.analysis.masks!;
     final (partition, guides) = OnnxTonguePostCaptureEvaluator.recomputePreview(
       masks,
@@ -182,6 +185,7 @@ class RecognizedTongueCapture {
         snapshot: snapshot.copyWith(uiImage: original),
         contour: contour,
         landmarks: axis,
+        directionDetected: directionDetected,
         preview: original == null
             ? null
             : TonguePhotoPreview.fromPhoto(
@@ -203,7 +207,7 @@ class RecognizedTongueCapture {
   }
 }
 
-/// The completed image analysis and artwork used in the assessment result.
+/// Ảnh, lớp rêu và số đo đã sẵn sàng để hiển thị kết quả.
 class ConfirmedTongueCapture {
   final ui.Image? capturedImage;
   final ui.Image? overlayImage;
@@ -224,7 +228,7 @@ class ConfirmedTongueCapture {
   }
 }
 
-/// Combines model analysis, technical photo checks and mask-derived geometry.
+/// Kiểm tra chất lượng ảnh, xác định viền lưỡi và tính độ phủ rêu.
 class OnnxTonguePostCaptureEvaluator {
   const OnnxTonguePostCaptureEvaluator._();
 
@@ -267,6 +271,7 @@ class OnnxTonguePostCaptureEvaluator {
     }
   }
 
+  /// Bước đầu chỉ nhận diện lưỡi để người dùng kiểm tra hướng.
   static Future<TongueRecognition> recognizePhoto(Uint8List bytes) async {
     final (image, rgb) = await TonguePipelineRepository.decodeImageBytes(bytes);
     try {
@@ -297,7 +302,12 @@ class OnnxTonguePostCaptureEvaluator {
       return (capture: null, message: analysis.message);
     }
 
+    final directed = TongueMaskVisualizer.estimatePortraitLandmarks(
+      masks,
+      requireDirection: true,
+    );
     final landmarks =
+        directed ??
         TongueMaskVisualizer.estimatePortraitLandmarks(masks) ??
         TongueMaskVisualizer.suggestDefaultLandmarks(masks);
     final contour = TongueMaskVisualizer.extractTongueContour(masks);
@@ -312,6 +322,7 @@ class OnnxTonguePostCaptureEvaluator {
       snapshot,
       contour,
       landmarks,
+      directionDetected: directed != null,
     );
     return (
       capture: capture,
@@ -321,6 +332,7 @@ class OnnxTonguePostCaptureEvaluator {
     );
   }
 
+  /// Phân biệt ảnh cần chụp lại với lỗi có thể thử lại trên cùng ảnh.
   static Future<({ConfirmedTongueCapture? capture, String? retakeReason})>
   analyzeRecognizedCapture(RecognizedTongueCapture capture) async {
     final image = capture.capturedImage?.clone();
@@ -422,7 +434,7 @@ class OnnxTonguePostCaptureEvaluator {
     );
   }
 
-  /// Recomputes A-F partition preview & divider polylines live when the user drags or flips G/Đ handles.
+  /// Dựng lại lưới A–F khi thay đổi mốc cuống và chóp.
   static (PartitionResult?, RegionDividerGeometry) recomputePreview(
     TongueMasks masks,
     TongueLandmarks landmarks,
@@ -444,7 +456,7 @@ class OnnxTonguePostCaptureEvaluator {
     return (partition, dividers);
   }
 
-  /// Confirms base/tip landmarks and constructs the app-ready ConfirmedTongueCapture.
+  /// Xác nhận mốc và chuẩn bị ảnh cho màn hình kết quả.
   static Future<ConfirmedTongueCapture?> confirmCapture(
     PostCaptureOnnxEvaluation evaluationState,
     TongueLandmarks landmarks,
@@ -524,6 +536,7 @@ class OnnxTonguePostCaptureEvaluator {
         source.width,
         source.height,
         confirmedMarks,
+        contour: modelOutput.contourPoints,
       );
       final upright = portrait.transform(modelOutput);
       if (!portrait.upright(upright.gridFrame)) return null;
@@ -550,8 +563,7 @@ class OnnxTonguePostCaptureEvaluator {
     }
   }
 
-  /// Pure-Dart mapping from ThreeModelTonguePipeline output + TechnicalPhotoQuality
-  /// into the post-capture UI EvaluationResult.
+  /// Chuyển số đo chất lượng thành trạng thái và lý do chụp lại.
   static EvaluationResult evaluateAnalysis(
     RgbImage image,
     TongueAnalysis analysis, {
@@ -860,7 +872,7 @@ class OnnxTonguePostCaptureEvaluator {
   }
 }
 
-/// Exposes the confirmed post-capture result to the assessment workflow.
+/// Cung cấp kết quả đã xác nhận cho bước đánh giá.
 class OnnxTongueAnalyzer extends ITongueAnalyzer {
   @override
   String get modelName => 'BreathCare Tongue Pipeline';

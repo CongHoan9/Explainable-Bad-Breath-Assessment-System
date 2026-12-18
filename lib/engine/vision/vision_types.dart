@@ -1,8 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-/// CPU image at the decoded photo resolution (flat 1D ARGB8888 Int32List),
-/// never the letterboxed model input.
+/// Ảnh sau giải mã, trước khi thêm đệm cho mô hình. Mỗi phần tử là một màu ARGB.
 class RgbImage {
   final int width;
   final int height;
@@ -29,7 +28,7 @@ class TongueLandmarks {
   final PixelPoint tip;
   final bool confirmed;
 
-  /// Automatic axis hints set the direction only. Explicit marks bound the ROI.
+  /// Mốc tự động chỉ định hướng. Mốc người dùng chọn còn giới hạn vùng đo.
   final bool useVisibleLimits;
 
   const TongueLandmarks({
@@ -129,7 +128,7 @@ enum AnalysisStatus {
   error,
 }
 
-/// Flat 1D class mask: 0 = background, 1 = tongue_body, 2 = coating.
+/// Mã điểm ảnh trong mặt nạ gồm 0 là nền, 1 là mô lưỡi và 2 là rêu.
 class TongueMasks {
   final int width;
   final int height;
@@ -192,8 +191,7 @@ class RegionCoverage {
   double get coveragePercent => (100.0 * coatingPixels) / tonguePixels;
 }
 
-/// Oriented rectangle in source pixels. The transverse direction points
-/// right when the tongue tip points down.
+/// Lưới trong tọa độ ảnh gốc, hướng sang phải khi chóp lưỡi quay xuống.
 class TongueGrid {
   final PixelPoint base;
   final double ax, ay, start, end, left, right;

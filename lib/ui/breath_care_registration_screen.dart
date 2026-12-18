@@ -63,6 +63,7 @@ class _BreathCareRegistrationScreenState
     }
   }
 
+  // Kiểm tra từng bước và chỉ tạo tài khoản khi hoàn tất bước cuối.
   Future<void> _continue() async {
     if (_busy || !_forms[_step].currentState!.validate()) return;
     FocusScope.of(context).unfocus();

@@ -1,4 +1,4 @@
-/// Display bands for estimated coating coverage.
+/// Chọn màu hiển thị theo độ phủ rêu, tách biệt với mức nguy cơ.
 class CoatingCoverageDisplay {
   const CoatingCoverageDisplay._();
 

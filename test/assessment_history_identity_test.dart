@@ -38,6 +38,12 @@ void main() {
     familyMemberId: 'saved-relative',
     relationship: 'Anh',
   );
+  test('Profile labels show only the name and optional relationship', () {
+    expect(owner.displayLabel, 'Nguyễn An');
+    expect(other.displayLabel, 'Nguyễn An · Anh');
+    expect(owner.filterKey, isNot(other.filterKey));
+  });
+
   const thickRegion = TongueRegionWTCI(
     regionIndex: 0,
     regionName: 'Vùng A',

@@ -39,6 +39,7 @@ class BreathCareHomeScreen extends StatefulWidget {
 }
 
 class _BreathCareHomeScreenState extends State<BreathCareHomeScreen> {
+  // Dùng mục tiêu trong hồ sơ và ghi thời gian chải thực tế khi lưu.
   Future<void> _launchQuickTimer() async {
     final targetSec =
         CareScheduleRepository.instance.cachedProfile?.targetBrushDurationSec ??

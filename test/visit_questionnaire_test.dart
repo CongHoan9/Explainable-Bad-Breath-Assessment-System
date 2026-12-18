@@ -246,7 +246,7 @@ void main() {
                 questions: form,
                 onBack: () {},
                 onCompleteQuiz: (_) {},
-                assessedPersonLabel: 'An · Chính chủ',
+                assessedPersonLabel: 'An',
               ),
             ),
           ),
