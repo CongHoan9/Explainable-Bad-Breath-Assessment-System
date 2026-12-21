@@ -3,20 +3,20 @@ import 'dart:async';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:material_ui/material_ui.dart';
 
-import 'data/database/breath_care_database.dart';
-import 'data/database/care_schedule_repository.dart';
-import 'data/care_notification_service.dart';
-import 'data/local_account_repository.dart';
-import 'data/picked_photo_cache.dart';
-import 'engine/ai_interfaces.dart';
-import 'l10n/language.dart';
-import 'engine/vision/onnx_tongue_post_capture_evaluator.dart';
-import 'ui/breath_care_app_navigation.dart';
-import 'ui/breath_care_settings_screen.dart';
-import 'ui/breath_care_sign_in_screen.dart';
-import 'ui/breath_care_registration_screen.dart';
-import 'ui/breath_care_welcome_screens.dart';
-import 'ui/theme/breath_care_theme.dart';
+import 'data/database/co_so_du_lieu.dart';
+import 'data/database/kho_lich_cham_soc.dart';
+import 'data/dich_vu_thong_bao.dart';
+import 'data/kho_tai_khoan.dart';
+import 'data/bo_nho_anh_tam.dart';
+import 'engine/giao_dien_bo_phan_tich.dart';
+import 'l10n/ngon_ngu.dart';
+import 'engine/vision/danh_gia_anh_sau_chup_onnx.dart';
+import 'ui/dieu_huong_ung_dung.dart';
+import 'ui/cai_dat_ung_dung.dart';
+import 'ui/man_hinh_dang_nhap.dart';
+import 'ui/man_hinh_dang_ky.dart';
+import 'ui/man_hinh_chao.dart';
+import 'ui/theme/giao_dien_chung.dart';
 
 /// Dọn ảnh chọn dở và đăng ký bộ phân tích lưỡi trước khi mở ứng dụng.
 Future<void> main() async {

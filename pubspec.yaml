@@ -1,7 +1,7 @@
 name: mobileapp
 description: "BreathCare AI - Ứng dụng di động hỗ trợ đánh giá nguy cơ và phân tích nguyên nhân hôi miệng (Multimodal AI + Fuzzy Knowledge Graph)"
 publish_to: 'none'
-version: 1.0.57+57
+version: 1.0.58+58
 
 environment:
   sdk: ^3.14.0
