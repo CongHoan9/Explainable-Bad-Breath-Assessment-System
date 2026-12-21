@@ -74,6 +74,15 @@ void main() {
       expect(auto['title'], 'Uống nước');
       expect(auto['titleEn'], 'Drink water');
       expect(auto['descriptionEn'], 'Drink water');
+      for (final (suffix, title) in [
+        ('Zh', '喝水'),
+        ('Ja', '水を飲む'),
+        ('Ko', '물 마시기'),
+      ]) {
+        expect(auto['title$suffix'], title);
+        expect(auto['description$suffix'], title);
+        expect(reminder.containsKey('title$suffix'), isFalse);
+      }
     },
   );
 

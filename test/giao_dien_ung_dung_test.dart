@@ -502,9 +502,37 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('BreathCare AI'), findsOneWidget);
 
+    // Giả lập thiết bị không có camera để kiểm tra thao tác thử lại.
+    const cameras = MethodChannel('plugins.flutter.io/camera');
+    final cameraCalls = <String>[];
+    tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(cameras, (
+      call,
+    ) async {
+        cameraCalls.add(call.method);
+      return [];
+    });
+    addTearDown(
+      () => tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(
+        cameras,
+        null,
+      ),
+    );
     await choose('Chẩn đoán');
     expect(find.text('Chụp ảnh lưỡi'), findsOneWidget);
-    expect(find.text('Đặt lưỡi vào giữa khung rồi bấm chụp.'), findsOneWidget);
+    expect(find.byIcon(Icons.camera_alt), findsNothing);
+    expect(find.text('Tải ảnh lên'), findsOneWidget);
+    expect(
+      find.text('Tự chụp chưa khả dụng. Hãy thử lại hoặc tải ảnh lên.'),
+      findsOneWidget,
+    );
+    await tester.tap(find.byTooltip('Thử lại'));
+    await tester.pumpAndSettle();
+    expect(cameraCalls, ['availableCameras', 'availableCameras']);
+    expect(
+      find.byKey(const ValueKey('capture-camera-preview')),
+      findsOneWidget,
+    );
+    expect(find.byIcon(Icons.camera_alt), findsNothing);
     await tester.tap(find.text('?'));
     await tester.pumpAndSettle();
     expect(find.text('Hướng dẫn chụp ảnh'), findsOneWidget);
@@ -525,7 +553,7 @@ void main() {
     await tester.pumpAndSettle();
     await tester.tap(find.byTooltip('Cá nhân'));
     await tester.pumpAndSettle();
-    expect(find.text('Cá nhân'), findsOneWidget);
+    expect(find.text('Cá nhân'), findsNWidgets(2));
     expect(find.text('Đánh giá tổng quát'), findsOneWidget);
     expect(find.text('Lần chẩn đoán gần đây nhất'), findsOneWidget);
     expect(find.text('Thống kê'), findsOneWidget);

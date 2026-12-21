@@ -6,7 +6,14 @@ import 'package:material_ui/material_ui.dart';
 enum AppLanguage {
   system(null),
   vi(Locale('vi')),
-  en(Locale('en'));
+  en(Locale('en')),
+  zh(Locale('zh')),
+  ja(Locale('ja')),
+  ko(Locale('ko'));
+
+  static final supportedLocales = List<Locale>.unmodifiable(
+    values.map((language) => language.locale).whereType<Locale>(),
+  );
 
   const AppLanguage(this.locale);
   final Locale? locale;
@@ -15,6 +22,9 @@ enum AppLanguage {
     system => context.tr('Theo ngôn ngữ thiết bị'),
     vi => 'Tiếng Việt',
     en => 'English',
+    zh => '简体中文',
+    ja => '日本語',
+    ko => '한국어',
   };
 }
 
@@ -47,8 +57,9 @@ class LanguageScope extends InheritedWidget {
 class _StringsDelegate extends LocalizationsDelegate<AppStrings> {
   const _StringsDelegate();
   @override
-  bool isSupported(Locale locale) =>
-      const ['vi', 'en'].contains(locale.languageCode);
+  bool isSupported(Locale locale) => AppLanguage.supportedLocales.any(
+    (l) => l.languageCode == locale.languageCode,
+  );
   @override
   Future<AppStrings> load(Locale locale) => AppStrings.forLocale(locale);
 
@@ -67,7 +78,9 @@ class AppStrings {
     final code = locale.languageCode;
     final cached = _cache[code];
     if (cached != null) return cached;
-    if (code != 'en') return _cache[code] = AppStrings(const {});
+    if (code == 'vi' || !delegate.isSupported(locale)) {
+      return _cache[code] = AppStrings(const {});
+    }
     Future<Map<String, dynamic>> read(String lang) async {
       final bytes = await rootBundle.load('lib/l10n/app_$lang.arb');
       return jsonDecode(utf8.decode(Uint8List.sublistView(bytes)))
@@ -175,8 +188,16 @@ class _LanguageWelcomeState extends State<LanguageWelcome> {
 
   @override
   Widget build(BuildContext context) {
-    final english =
-        (choice.locale ?? Localizations.localeOf(context)).languageCode == 'en';
+    // Xem trước lựa chọn ngay cả khi chưa tải danh mục dịch.
+    final (heading, device, next) = switch ((choice.locale ??
+            Localizations.localeOf(context))
+        .languageCode) {
+      'en' => ('Please choose your language', 'Device language', 'Continue'),
+      'zh' => ('请选择语言', '跟随设备语言', '继续'),
+      'ja' => ('言語を選択してください', '端末の言語に合わせる', '続ける'),
+      'ko' => ('언어를 선택해 주세요', '기기 언어 사용', '계속'),
+      _ => ('Vui lòng chọn ngôn ngữ', 'Theo ngôn ngữ thiết bị', 'Tiếp tục'),
+    };
     return Scaffold(
       body: SafeArea(
         child: Center(
@@ -194,9 +215,7 @@ class _LanguageWelcomeState extends State<LanguageWelcome> {
                   ),
                   const SizedBox(height: 20),
                   Text(
-                    english
-                        ? 'Please choose your language'
-                        : 'Vui lòng chọn ngôn ngữ',
+                    heading,
                     textAlign: TextAlign.center,
                     style: Theme.of(context).textTheme.headlineSmall,
                   ),
@@ -205,9 +224,7 @@ class _LanguageWelcomeState extends State<LanguageWelcome> {
                     ListTile(
                       title: Text(
                         option == AppLanguage.system
-                            ? (english
-                                  ? 'Device language'
-                                  : 'Theo ngôn ngữ thiết bị')
+                            ? device
                             : option.label(context),
                       ),
                       selected: option == choice,
@@ -223,7 +240,7 @@ class _LanguageWelcomeState extends State<LanguageWelcome> {
                     key: const ValueKey('language-continue'),
                     onPressed: () =>
                         LanguageScope.of(context)!.onChanged(choice),
-                    child: Text(english ? 'Continue' : 'Tiếp tục'),
+                    child: Text(next),
                   ),
                 ],
               ),

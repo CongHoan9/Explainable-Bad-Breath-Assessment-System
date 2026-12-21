@@ -1,15 +1,14 @@
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
-import 'package:mobileapp/data/history/kho_lich_su.dart';
 import 'package:mobileapp/data/kho_tai_khoan.dart';
-import 'package:mobileapp/data/kho_cau_hoi.dart';
 import 'package:mobileapp/ui/dieu_huong_ung_dung.dart';
+import 'package:mobileapp/ui/trang_chu.dart';
 import 'package:mobileapp/ui/components/lop_huong_dan.dart';
 import 'package:mobileapp/ui/theme/giao_dien_chung.dart';
 
 void main() {
-  final bar = find.byKey(const ValueKey('floating-bottom-nav'));
+  final bar = find.byKey(const ValueKey('fixed-bottom-nav'));
   final home = find.byTooltip('Trang chủ').hitTestable();
 
   Future<void> launch(WidgetTester tester, {double scale = 1.2}) async {
@@ -41,37 +40,30 @@ void main() {
     await tester.pumpAndSettle();
   }
 
-  testWidgets(
-    'Floating bar follows vertical drags and stays clear of system insets',
-    (tester) async {
-      await launch(tester, scale: 2);
-      final initial = tester.getRect(bar);
-      expect(initial.left, greaterThan(0));
-      expect(initial.right, lessThan(360));
-      expect(initial.bottom, lessThan(640 - 24));
-      expect(home, findsOneWidget);
-      final gesture = await tester.startGesture(const Offset(180, 370));
-      await gesture.moveBy(const Offset(0, -120));
-      await tester.pumpAndSettle();
-      expect(tester.getTopLeft(bar).dy, greaterThanOrEqualTo(640));
-      expect(home, findsNothing);
-      await gesture.moveBy(const Offset(0, 3));
-      await tester.pumpAndSettle();
-      expect(home, findsNothing);
-      await gesture.moveBy(const Offset(0, 45));
-      await gesture.up();
-      await tester.pumpAndSettle();
-      expect(tester.getRect(bar), initial);
-      expect(home, findsOneWidget);
-    },
-  );
-
-  testWidgets('The tour restores hidden tabs before measuring spotlights', (
+  testWidgets('Home bar stays docked above system controls during scrolling', (
     tester,
   ) async {
+    await launch(tester, scale: 2);
+    final initial = tester.getRect(bar);
+    expect(initial.left, 0);
+    expect(initial.right, 360);
+    expect(initial.bottom, 640);
+    expect(tester.getBottomLeft(home).dy, lessThanOrEqualTo(640 - 24));
+    expect(
+      tester.getBottomLeft(find.byType(BreathCareHomeScreen)).dy,
+      lessThanOrEqualTo(initial.top),
+    );
+    for (final distance in [-180.0, 95.0]) {
+      await swipe(tester, distance);
+      expect(tester.getRect(bar), initial);
+      expect(home, findsOneWidget);
+    }
+  });
+
+  testWidgets('The tour highlights fixed tabs after scrolling', (tester) async {
     await launch(tester);
     await swipe(tester, -155);
-    expect(home, findsNothing);
+    expect(home, findsOneWidget);
     await tester.tap(find.byTooltip('Hướng dẫn sử dụng'));
     await tester.pumpAndSettle();
     await tester.tap(find.byKey(const ValueKey('guide-next')));
@@ -84,31 +76,34 @@ void main() {
     expect(guide.targetRect!.bottom, lessThan(640));
   });
 
-  testWidgets(
-    'History and account keep the bar off screen until returning home',
-    (tester) async {
-      addTearDown(AssessmentHistoryRepository.clearAll);
-      for (var i = 0; i < 6; i++) {
-        AssessmentHistoryRepository.save(
-          QuestionnaireRepository.createSampleResult(level: 2)
-              .copyWith(id: 'nav-$i'),
-        );
-      }
-      await launch(tester, scale: 1.5);
-      for (final label in ['Lịch sử', 'Cá nhân']) {
-        await tester.tap(find.byTooltip(label));
-        await tester.pumpAndSettle();
-        expect(bar, findsNothing);
-        await swipe(tester, -135);
-        expect(bar, findsNothing, reason: label);
-        await swipe(tester, 80);
-        expect(bar, findsNothing, reason: label);
-        await tester.tap(find.byTooltip('Quay lại'));
-        await tester.pumpAndSettle();
-        expect(home, findsOneWidget);
-      }
-    },
-  );
+  testWidgets('Account keeps its selected tab fixed and history has no bar', (
+    tester,
+  ) async {
+    await launch(tester, scale: 1.5);
+    final initial = tester.getRect(bar);
+    String selected() => tester
+        .widget<BreathCareBottomNav>(find.byType(BreathCareBottomNav))
+        .selectedTab;
+    expect(selected(), 'home');
+    await tester.tap(find.byTooltip('Cá nhân'));
+    await tester.pumpAndSettle();
+    expect(selected(), 'account');
+    expect(tester.getRect(bar), initial);
+    for (final distance in [-180.0, 80.0]) {
+      await swipe(tester, distance);
+      expect(tester.getRect(bar), initial);
+      expect(home, findsOneWidget);
+    }
+    await tester.tap(home);
+    await tester.pumpAndSettle();
+    expect(selected(), 'home');
+    await tester.tap(find.byTooltip('Lịch sử'));
+    await tester.pumpAndSettle();
+    expect(bar, findsNothing);
+    await tester.tap(find.byTooltip('Quay lại'));
+    await tester.pumpAndSettle();
+    expect(selected(), 'home');
+  });
 
   testWidgets(
     'Consultation keeps its composer accessible without a bottom bar',

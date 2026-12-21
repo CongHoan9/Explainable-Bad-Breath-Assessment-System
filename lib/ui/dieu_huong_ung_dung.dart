@@ -89,8 +89,6 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     (AppScreenState.settings, 'Cài đặt', Icons.settings_outlined),
   ];
 
-  final _navVisible = ValueNotifier(true);
-  double _scrollDistance = 0;
   final _scaffoldKey = GlobalKey<ScaffoldState>();
   final _guideHostKey = GlobalKey();
   final _assessmentGuideKey = GlobalKey();
@@ -191,7 +189,6 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     }
     _scaffoldKey.currentState?.closeDrawer();
     _navigate(AppScreenState.home);
-    _showNavigation();
     setState(() {
       _guideActive = true;
       _guideIndex = 0;
@@ -471,7 +468,6 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     bool historyEntry = false,
   }) {
     if (_savingAssessment || screen == _currentScreen) return;
-    _showNavigation();
     final oldCapture = _latestTongueCapture;
     final oldRecognition = _recognizedTongueCapture;
     setState(() {
@@ -513,98 +509,34 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
     ++_guideLayoutRequest;
     ++_guideOfferRequest;
     WidgetsBinding.instance.removeObserver(this);
-    _navVisible.dispose();
     CareNotificationService.watch(null);
     _recognizedTongueCapture?.dispose();
     _latestTongueCapture?.dispose();
     super.dispose();
   }
 
-  bool get _showBottomBar => _currentScreen == AppScreenState.home;
-
-  void _showNavigation() {
-    _scrollDistance = 0;
-    _navVisible.value = true;
-  }
-
-  bool _handleScroll(ScrollNotification event) {
-    final metrics = event.metrics;
-    if (!_showBottomBar ||
-        _guideActive ||
-        event.depth != 0 ||
-        metrics.axis != Axis.vertical) {
-      return false;
-    }
-    if (event is ScrollStartNotification) _scrollDistance = 0;
-    // Chỉ đổi trạng thái thanh dưới khi người dùng chủ động cuộn.
-    if (event is! ScrollUpdateNotification ||
-        event.dragDetails == null ||
-        metrics.outOfRange) {
-      return false;
-    }
-    final reversed = metrics.axisDirection == AxisDirection.up;
-    final delta = (event.scrollDelta ?? 0) * (reversed ? -1 : 1);
-    if (delta == 0) return false;
-    if (delta.sign != _scrollDistance.sign) _scrollDistance = 0;
-    _scrollDistance += delta;
-    final atTop = (reversed ? metrics.extentAfter : metrics.extentBefore) == 0;
-    if (atTop || _scrollDistance <= -8) {
-      _showNavigation();
-    } else if (_scrollDistance >= 8) {
-      _navVisible.value = false;
-    }
-    return false;
-  }
-
-  Widget _buildNavigation() {
-    final bottomClearance = MediaQuery.paddingOf(context).bottom + 16;
-    return SafeArea(
-      top: false,
-      child: ValueListenableBuilder<bool>(
-        valueListenable: _navVisible,
-        child: BreathCareBottomNav(
-          guideKeys: _navGuideKeys,
-          selectedTab: 'home',
-          onTabSelected: (tab) {
-            switch (tab) {
-              case 'home':
-                unawaited(_openScreen(AppScreenState.home));
-              case 'diagnosis':
-                unawaited(_openScreen(AppScreenState.camera));
-              case 'history':
-                unawaited(_openScreen(AppScreenState.history));
-              case 'consultation':
-                unawaited(_openScreen(AppScreenState.consultation));
-              case 'account':
-                unawaited(_openScreen(AppScreenState.account));
-            }
-          },
-        ),
-        builder: (context, visible, child) => IgnorePointer(
-          ignoring: !visible,
-          child: ExcludeSemantics(
-            excluding: !visible,
-            child: TweenAnimationBuilder<double>(
-              tween: Tween(end: visible ? 1 : 0),
-              duration: _guideActive || MediaQuery.disableAnimationsOf(context)
-                  ? Duration.zero
-                  : const Duration(milliseconds: 200),
-              curve: Curves.easeOutCubic,
-              child: child,
-              builder: (context, progress, bar) {
-                // Giữ nguyên chiều cao vùng cuộn khi thanh dưới di chuyển.
-                return Transform.translate(
-                  offset: Offset(0, (1 - progress) * bottomClearance),
-                  child: FractionalTranslation(
-                    translation: Offset(0, 1 - progress),
-                    child: bar,
-                  ),
-                );
-              },
-            ),
-          ),
-        ),
-      ),
+  // Scaffold dành riêng vùng dưới cho thanh điều hướng, tách khỏi nội dung cuộn.
+  Widget? _buildNavigation() {
+    final selectedTab = switch (_currentScreen) {
+      AppScreenState.home => 'home',
+      AppScreenState.account => 'account',
+      _ => null,
+    };
+    if (selectedTab == null) return null;
+    return BreathCareBottomNav(
+      guideKeys: _navGuideKeys,
+      selectedTab: selectedTab,
+      onTabSelected: (tab) {
+        final screen = switch (tab) {
+          'home' => AppScreenState.home,
+          'diagnosis' => AppScreenState.camera,
+          'history' => AppScreenState.history,
+          'consultation' => AppScreenState.consultation,
+          'account' => AppScreenState.account,
+          _ => null,
+        };
+        if (screen != null) unawaited(_openScreen(screen));
+      },
     );
   }
 
@@ -1138,8 +1070,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
                   _currentScreen == AppScreenState.home && !_guideActive,
               onDrawerChanged: (open) => setState(() => _drawerOpen = open),
               backgroundColor: BreathCareColors.background,
-              extendBody: _showBottomBar,
-              bottomNavigationBar: _showBottomBar ? _buildNavigation() : null,
+              bottomNavigationBar: _buildNavigation(),
               body: Column(
                 children: [
                   if (_headerTitle case final title?)
@@ -1161,23 +1092,9 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
                           _openScreen(AppScreenState.notificationInbox),
                     ),
                   Expanded(
-                    child: NotificationListener<ScrollMetricsNotification>(
-                      onNotification: (event) {
-                        if (event.depth == 0 &&
-                            event.metrics.axis == Axis.vertical &&
-                            event.metrics.maxScrollExtent <=
-                                event.metrics.minScrollExtent) {
-                          _showNavigation();
-                        }
-                        return false;
-                      },
-                      child: NotificationListener<ScrollNotification>(
-                        onNotification: _handleScroll,
-                        child: ScreenEntrance(
-                          key: ValueKey(_screenVisit),
-                          child: _buildCurrentScreen(),
-                        ),
-                      ),
+                    child: ScreenEntrance(
+                      key: ValueKey(_screenVisit),
+                      child: _buildCurrentScreen(),
                     ),
                   ),
                 ],

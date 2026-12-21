@@ -78,6 +78,89 @@ void main() {
     },
   );
 
+  for (final (code, label, heading, skip, explore, start, language) in [
+    ('zh', '简体中文', '请选择语言', '跳过', '先体验', '开始评估', '语言'),
+    ('ja', '日本語', '言語を選択してください', 'スキップ', 'まず試す', '評価を開始', '言語'),
+    ('ko', '한국어', '언어를 선택해 주세요', '건너뛰기', '먼저 둘러보기', '평가 시작', '언어'),
+  ]) {
+    test('Catalog and regional locale: $code', () async {
+      final locale = Locale(code, {'zh': 'CN', 'ja': 'JP', 'ko': 'KR'}[code]);
+      expect(
+        resolveLanguage([locale], AppLanguage.supportedLocales),
+        Locale(code),
+      );
+      Future<Map<String, dynamic>> read(String id) async =>
+          jsonDecode(await rootBundle.loadString('lib/l10n/app_$id.arb'))
+              as Map<String, dynamic>;
+      final vi = await read('vi');
+      final target = await read(code);
+      expect(target.keys.toSet(), vi.keys.toSet());
+      expect(target['@@locale'], code);
+      List<String> slots(String s) =>
+          RegExp(r'\{arg\d+\}').allMatches(s).map((m) => m[0]!).toList()
+            ..sort();
+      for (final key in vi.keys) {
+        expect(slots(target[key]), slots(vi[key]), reason: key);
+        expect((target[key] as String).trim(), isNotEmpty, reason: key);
+        expect(target[key], isNot(contains('<unk>')), reason: key);
+      }
+      final strings = await AppStrings.forLocale(locale);
+      expect(strings.translate('Ngôn ngữ'), language);
+      expect(strings.translate('Chào Nam'), contains('Nam'));
+      for (final q in [
+        ...WeightedQuestionnaire.questions,
+        ...WeightedQuestionnaire.followUpQuestions,
+      ]) {
+        for (final value in [
+          q.cauhoi,
+          q.selectionNoticeText,
+          ...q.luachon.map((o) => o.noidung),
+        ]) {
+          expect(strings.translate(value), isNot(value), reason: value);
+        }
+      }
+    });
+    testWidgets('First run and restart in $code', (tester) async {
+      tester.view.physicalSize = const Size(360, 800);
+      tester.view.devicePixelRatio = 1;
+      addTearDown(tester.view.reset);
+      FlutterSecureStorage.setMockInitialValues({});
+      tester.platformDispatcher.localesTestValue = const [Locale('vi')];
+      addTearDown(tester.platformDispatcher.clearLocalesTestValue);
+      Future<void> open() async {
+        await tester.pumpWidget(
+          BreathCareApp(
+            accountRepository: _Guest(),
+            openWorkspace: (_) async {},
+          ),
+        );
+        await tester.pumpAndSettle();
+      }
+
+      Future<void> tap(Finder finder) async {
+        await tester.ensureVisible(finder);
+        await tester.pumpAndSettle();
+        await tester.tap(finder);
+        await tester.pumpAndSettle();
+      }
+
+      await open();
+      await tap(find.text(label));
+      expect(find.text(heading), findsOneWidget);
+      await tap(find.byKey(const ValueKey('language-continue')));
+      await tap(find.text(skip));
+      await tap(find.text(explore));
+      await tester.pumpWidget(const SizedBox());
+      await open();
+      expect(find.text(start), findsOneWidget);
+      expect(
+        await const FlutterSecureStorage().read(key: 'breathcare.language'),
+        code,
+      );
+      expect(tester.takeException(), isNull);
+    });
+  }
+
   testWidgets('System preference tracks language changes on the device', (
     tester,
   ) async {
@@ -160,7 +243,7 @@ void main() {
       await tester.pumpWidget(
         MaterialApp(
           locale: Locale(language),
-          supportedLocales: const [Locale('vi'), Locale('en')],
+          supportedLocales: AppLanguage.supportedLocales,
           localizationsDelegates: const [
             AppStrings.delegate,
             ...GlobalMaterialLocalizations.delegates,

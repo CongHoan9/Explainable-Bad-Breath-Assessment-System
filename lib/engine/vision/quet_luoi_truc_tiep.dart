@@ -145,6 +145,10 @@ LiveTongueStatus? livePhotoIssue(RgbImage frame, PixelBox box) {
 /// Cho tự chụp khi khung lưỡi ổn định ít nhất 500 ms qua ít nhất 4 mẫu.
 class LiveTongueGate {
   static const minimumConfidence = .80;
+  static const _trackingConfidence = .65;
+  static const _maxRecoveryGap = Duration(milliseconds: 500);
+  static const _minimumOverlap = .76;
+  static const _centerTolerance = .15;
   static const holdDuration = Duration(milliseconds: 500);
   static const _minimumSamples = 4;
   static const maxSampleGap = Duration(milliseconds: 950);
@@ -152,6 +156,8 @@ class LiveTongueGate {
   Duration? _since;
   Duration? _last;
   int _samples = 0;
+  bool _recovering = false;
+  bool get recovering => _recovering;
 
   double get progress => _since == null
       ? 0.0
@@ -170,6 +176,7 @@ class LiveTongueGate {
   }
 
   void reset() {
+    _recovering = false;
     _anchor = null;
     _since = null;
     _last = null;
@@ -182,6 +189,21 @@ class LiveTongueGate {
     double confidence,
     Duration time,
   ) {
+    final anchor = _anchor;
+    final gap = _last == null ? null : time - _last!;
+    // Bỏ qua một mẫu yếu ở cùng vị trí, không cộng mẫu này vào tiến độ.
+    if (!_recovering &&
+        anchor != null &&
+        gap != null &&
+        gap <= _maxRecoveryGap &&
+        confidence >= _trackingConfidence &&
+        confidence < minimumConfidence &&
+        box != null &&
+        _geometryIssue(box, guide) == null &&
+        _iou(anchor, box) >= _minimumOverlap) {
+      _recovering = true;
+      return LiveTongueStatus.searching;
+    }
     final framingIssue = _framingIssue(box, guide, confidence);
     if (framingIssue != null) {
       reset();
@@ -189,17 +211,23 @@ class LiveTongueGate {
     }
     final detectedBox = box!;
 
-    final anchor = _anchor;
-    final stale = _last == null || time - _last! > maxSampleGap;
-    final moved = !stale && anchor != null && _iou(anchor, detectedBox) < .76;
-    if (anchor == null || stale || moved) {
+    final stale =
+        gap == null || gap > (_recovering ? _maxRecoveryGap : maxSampleGap);
+    _recovering = false;
+    if (!stale &&
+        anchor != null &&
+        _iou(anchor, detectedBox) < _minimumOverlap) {
+      // Mẫu đang di chuyển chưa qua kiểm tra độ nét, không dùng làm mẫu đầu.
+      reset();
+      return LiveTongueStatus.moving;
+    }
+    if (anchor == null || stale) {
       _anchor = detectedBox;
       _since = time;
       _samples = 0;
     }
     _last = time;
     _samples++;
-    if (moved) return LiveTongueStatus.moving;
     return progress >= 1 ? LiveTongueStatus.capture : LiveTongueStatus.steady;
   }
 
@@ -214,19 +242,22 @@ class LiveTongueGate {
       _framingIssue(box, guide, confidence) == null;
 
   LiveTongueStatus? _framingIssue(Rect? box, Rect guide, double confidence) {
-    if (box == null ||
-        box.isEmpty ||
-        !box.isFinite ||
-        !confidence.isFinite ||
-        confidence < minimumConfidence) {
+    if (box == null || !confidence.isFinite || confidence < minimumConfidence) {
       return LiveTongueStatus.searching;
     }
+    return _geometryIssue(box, guide);
+  }
+
+  LiveTongueStatus? _geometryIssue(Rect box, Rect guide) {
+    if (box.isEmpty || !box.isFinite) return LiveTongueStatus.searching;
     if (box.height > guide.height * .90 || box.width > guide.width * .95) {
       return LiveTongueStatus.farther;
     }
     final safe = guide.deflate(5);
-    if ((box.center.dx - guide.center.dx).abs() > guide.width * .10 ||
-        (box.center.dy - guide.center.dy).abs() > guide.height * .10 ||
+    if ((box.center.dx - guide.center.dx).abs() >
+            guide.width * _centerTolerance ||
+        (box.center.dy - guide.center.dy).abs() >
+            guide.height * _centerTolerance ||
         !safe.contains(box.topLeft) ||
         !safe.contains(box.bottomRight)) {
       return LiveTongueStatus.align;

@@ -363,11 +363,15 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         return;
       }
       final confidence = detection?.confidence ?? 0;
-      var box =
-          detection != null && confidence >= LiveTongueGate.minimumConfidence
-          ? project(detection)
-          : null;
+      var box = detection == null ? null : project(detection);
       var status = _scanGate.check(box, guide, confidence, now);
+      if (status == LiveTongueStatus.searching) {
+        box = null;
+        // Kiểm tra lại sớm khi vừa mất tín hiệu trong lúc giữ yên.
+        if (_scanGate.recovering) {
+          _nextScan = now + const Duration(milliseconds: 120);
+        }
+      }
       if (detection != null &&
           (status == LiveTongueStatus.steady ||
               status == LiveTongueStatus.capture)) {
@@ -430,7 +434,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         });
       }
       if (status == LiveTongueStatus.capture) {
-        unawaited(_takePhotoAndAnalyze(automatic: true));
+        unawaited(_captureAutomatically(camera));
       }
     } catch (error) {
       if (!isCurrent()) return;
@@ -461,11 +465,11 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
   String get _captureMessage {
     if (_isTakingPhoto) return 'Đang chụp ảnh…';
     if (_photoIssue != null) return _photoIssue!;
-    if (_autoCapture && _liveUnavailable && _cameraController != null) {
-      return 'Tự chụp chưa khả dụng. Căn lưỡi vào giữa rồi bấm chụp.';
+    if (!_cameraOpening && (_cameraUnavailable || _liveUnavailable)) {
+      return 'Tự chụp chưa khả dụng. Hãy thử lại hoặc tải ảnh lên.';
     }
-    if (!_autoCapture || _cameraController == null) {
-      return 'Đặt lưỡi vào giữa khung rồi bấm chụp.';
+    if (!_autoCapture) {
+      return 'Tự chụp đang tạm dừng. Bật lại để tiếp tục.';
     }
     if (_signal == CameraGuideSignal.ready) {
       return 'Đặt lưỡi vào giữa khung màu trắng.';
@@ -509,26 +513,22 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     _openCamera();
   }
 
-  Future<void> _takePhotoAndAnalyze({bool automatic = false}) {
-    final camera = _cameraController;
-    return camera == null
-        ? _pickImageFromGallery()
-        : _runPhoto(() async {
-            if (camera.value.isStreamingImages) await camera.stopImageStream();
-            if (!mounted || !identical(camera, _cameraController)) return null;
-            return camera.takePicture();
-          }, automatic: automatic);
-  }
+  // Chỉ gọi khi khung hình đã vượt qua kiểm tra chất lượng và độ ổn định.
+  Future<void> _captureAutomatically(CameraController camera) =>
+      _runPhoto(() async {
+        if (camera.value.isStreamingImages) await camera.stopImageStream();
+        if (!mounted || !identical(camera, _cameraController)) return null;
+        return camera.takePicture();
+      }, gallery: false);
 
   Future<void> _pickImageFromGallery() =>
       _runPhoto(widget.pickPhoto, gallery: true);
 
-  // Ảnh từ camera và thư viện dùng chung bước nhận diện.
   Future<void> _runPhoto(
     Future<XFile?> Function() getPhoto, {
-    bool gallery = false,
-    bool automatic = false,
+    required bool gallery,
   }) async {
+    final automatic = !gallery;
     if (_isTakingPhoto || _changingFlash || _stage == CameraStage.analyzing) {
       return;
     }
@@ -638,7 +638,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
             _retryAfter = _scanClock.elapsed + const Duration(seconds: 2);
             if (++_failedShots >= 3) {
               _autoCapture = false;
-              _photoIssue = 'Tự chụp đã tạm dừng sau 3 lần. Căn lại lưỡi rồi bấm chụp hoặc bật lại tự chụp.';
+              _photoIssue = 'Tự chụp tạm dừng sau 3 lần thử. Hãy căn lại lưỡi rồi bật lại tự chụp.';
             }
           }
           if (!gallery && _stage != CameraStage.confirmation) _closeCamera();
@@ -1572,7 +1572,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                             },
                           ),
                         ),
-                      if (_cameraController != null)
+                      if (_cameraController != null || _cameraUnavailable)
                         Positioned(
                           top: 8,
                           right: 8,
@@ -1637,7 +1637,9 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                         ),
                       ],
                     ),
-                    if (_liveStatus == LiveTongueStatus.steady) ...[
+                    if (_isTakingPhoto)
+                      const LinearProgressIndicator()
+                    else if (_liveStatus == LiveTongueStatus.steady) ...[
                       const SizedBox(height: 5),
                       LinearProgressIndicator(
                         value: _scanGate.progress,
@@ -1649,7 +1651,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
               ),
             ),
 
-            // 5. Bộ điều khiển chụp ảnh & đổi camera
+            // 5. Chọn ảnh hoặc đổi camera. Việc chụp do bộ quét tự kích hoạt.
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
               child: Row(
@@ -1660,46 +1662,6 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                       icon: Icons.photo_library_outlined,
                       label: 'Tải ảnh lên',
                       onTap: _pickImageFromGallery,
-                    ),
-                  ),
-                  const SizedBox(width: 8),
-                  InkWell(
-                    onTap: _changingFlash || _isTakingPhoto
-                        ? null
-                        : _takePhotoAndAnalyze,
-                    borderRadius: BorderRadius.circular(38),
-                    child: Container(
-                      width: 68,
-                      height: 68,
-                      padding: const EdgeInsets.all(6),
-                      decoration: BoxDecoration(
-                        shape: BoxShape.circle,
-                        border: Border.all(
-                          color: BreathCareColors.primaryDark,
-                          width: 3,
-                        ),
-                      ),
-                      child: Container(
-                        decoration: BoxDecoration(
-                          shape: BoxShape.circle,
-                          color: BreathCareColors.primaryDark,
-                        ),
-                        alignment: Alignment.center,
-                        child: _isTakingPhoto
-                            ? const SizedBox(
-                                width: 28,
-                                height: 28,
-                                child: CircularProgressIndicator(
-                                  strokeWidth: 2.5,
-                                  color: Colors.white,
-                                ),
-                              )
-                            : const Icon(
-                                Icons.camera_alt,
-                                color: Colors.white,
-                                size: 30,
-                              ),
-                      ),
                     ),
                   ),
                   const SizedBox(width: 8),
@@ -1722,7 +1684,26 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
   Widget _buildCameraOptions() => Row(
     mainAxisSize: MainAxisSize.min,
     children: [
-      if (!_liveUnavailable) ...[
+      if (_liveUnavailable || _cameraUnavailable)
+        IconButton.filledTonal(
+          tooltip: context.tr('Thử lại'),
+          onPressed: _cameraOpening || _isTakingPhoto || _changingFlash
+              ? null
+              : () {
+                  setState(() {
+                    _closeCamera();
+                    _cameraUnavailable = false;
+                    _liveUnavailable = false;
+                    _autoCapture = true;
+                    _failedShots = 0;
+                    _retryAfter = Duration.zero;
+                    _photoIssue = null;
+                  });
+                  _openCamera();
+                },
+          icon: const Icon(Icons.refresh),
+        )
+      else
         IconButton.filledTonal(
           tooltip: context.tr(_autoCapture ? 'Tắt tự chụp' : 'Bật tự chụp'),
           isSelected: _autoCapture,
@@ -1739,19 +1720,20 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
             _autoCapture ? Icons.center_focus_strong : Icons.center_focus_weak,
           ),
         ),
+      if (_cameraController != null) ...[
         const SizedBox(width: 8),
-      ],
-      IconButton.filledTonal(
-        tooltip: context.tr(
-          _hasFlash
-              ? (_flashOn ? 'Tắt flash' : 'Bật flash')
-              : 'Camera này không có flash',
+        IconButton.filledTonal(
+          tooltip: context.tr(
+            _hasFlash
+                ? (_flashOn ? 'Tắt flash' : 'Bật flash')
+                : 'Camera này không có flash',
+          ),
+          onPressed: !_hasFlash || _changingFlash || _isTakingPhoto
+              ? null
+              : _toggleFlash,
+          icon: Icon(_flashOn ? Icons.flash_on : Icons.flash_off),
         ),
-        onPressed: !_hasFlash || _changingFlash || _isTakingPhoto
-            ? null
-            : _toggleFlash,
-        icon: Icon(_flashOn ? Icons.flash_on : Icons.flash_off),
-      ),
+      ],
     ],
   );
 
@@ -1919,7 +1901,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
             children: [
               _CaptureStep(
                 title: '1. Chụp hoặc tải ảnh lên',
-                text: 'Giữ máy ổn định để tự chụp hoặc bấm nút chụp. Ứng dụng tìm lưỡi và vẽ đường viền. Nếu viền bỏ sót một phần lưỡi, hãy chụp lại.',
+                text: 'Giữ máy ổn định để ứng dụng tự chụp khi thấy rõ toàn bộ lưỡi. Nếu đường viền bỏ sót một phần lưỡi, hãy chụp lại.',
               ),
               _CaptureStep(
                 title: '2. Kiểm tra sáu vùng',

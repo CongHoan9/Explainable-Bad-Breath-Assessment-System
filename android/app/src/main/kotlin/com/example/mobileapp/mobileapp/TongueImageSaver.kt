@@ -59,7 +59,13 @@ internal class TongueImageSaver(private val activity: Activity) {
                         clipData = ClipData.newUri(activity.contentResolver, "BreathCare", uri)
                         addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
                     }
-                    val title = if (CareReminderNotifications.useEnglish(activity)) "Share image" else "Chia sẻ ảnh"
+                    val title = when (CareReminderNotifications.language(activity)) {
+                        "en" -> "Share image"
+                        "zh" -> "分享图片"
+                        "ja" -> "画像を共有"
+                        "ko" -> "이미지 공유"
+                        else -> "Chia sẻ ảnh"
+                    }
                     activity.startActivity(Intent.createChooser(send, title))
                     export.result.success("presented")
                 } catch (error: Exception) {

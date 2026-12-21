@@ -306,7 +306,7 @@ class _BreathCareAppState extends State<BreathCareApp> {
       onChanged: _changeLanguage,
       child: MaterialApp(
         locale: _language.locale,
-        supportedLocales: const [Locale('vi'), Locale('en')],
+        supportedLocales: AppLanguage.supportedLocales,
         localeListResolutionCallback: resolveLanguage,
         localizationsDelegates: const [
           AppStrings.delegate,

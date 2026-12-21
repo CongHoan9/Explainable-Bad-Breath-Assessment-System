@@ -196,7 +196,7 @@ class BreathCareTextSizeSettings extends StatelessWidget {
   final double size;
   final ValueChanged<double> onChanged;
   String _label(BuildContext context, double value) =>
-      Localizations.localeOf(context).languageCode == 'en'
+      Localizations.localeOf(context).languageCode != 'vi'
       ? '${value.toStringAsFixed(1)}×'
       : BreathCareTextSize.label(value);
   @override

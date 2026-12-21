@@ -38,10 +38,13 @@ object CareReminderNotifications {
 
     private fun channelFor(vibrate: Boolean) = if (vibrate) VIBRATION_CHANNEL else CHANNEL
 
-    fun useEnglish(context: Context) = when (prefs(context).getString("language", "system")) {
-        "vi" -> false
-        "en" -> true
-        else -> context.resources.configuration.locales[0].language == "en"
+    fun language(context: Context): String {
+        val saved = prefs(context).getString("language", "system")
+        val code = if (saved == "system") context.resources.configuration.locales[0].language else saved
+        return when (code) {
+            "en", "zh", "ja", "ko" -> code
+            else -> "vi"
+        }
     }
 
     fun setLanguage(context: Context, language: String?) {
@@ -57,14 +60,16 @@ object CareReminderNotifications {
 
     private fun createChannel(context: Context, vibrate: Boolean) {
         if (Build.VERSION.SDK_INT < 26) return
-        val english = useEnglish(context)
-        val name = if (english) {
-            if (vibrate) "Care reminders (vibrate)" else "Care reminders"
-        } else if (vibrate) "Nhắc nhở chăm sóc (có rung)" else "Nhắc nhở chăm sóc"
+        val (name, details) = when (language(context)) {
+            "en" -> (if (vibrate) "Care reminders (vibrate)" else "Care reminders") to "Oral care reminders enabled in BreathCare"
+            "zh" -> (if (vibrate) "护理提醒（振动）" else "护理提醒") to "BreathCare 口腔护理提醒"
+            "ja" -> (if (vibrate) "ケアのリマインダー（振動）" else "ケアのリマインダー") to "BreathCare の口腔ケア通知"
+            "ko" -> (if (vibrate) "관리 알림 (진동)" else "관리 알림") to "BreathCare 구강 관리 알림"
+            else -> (if (vibrate) "Nhắc nhở chăm sóc (có rung)" else "Nhắc nhở chăm sóc") to "Lịch chăm sóc răng miệng đã bật trong BreathCare"
+        }
         manager(context).createNotificationChannel(
             NotificationChannel(channelFor(vibrate), name, NotificationManager.IMPORTANCE_DEFAULT).apply {
-                description = if (english) "Oral care reminders enabled in BreathCare"
-                    else "Lịch chăm sóc răng miệng đã bật trong BreathCare"
+                description = details
                 enableVibration(vibrate)
             }
         )
@@ -242,12 +247,12 @@ object CareReminderNotifications {
             } else {
                 Notification.Builder(context).apply { if (vibrate) setVibrate(longArrayOf(0, 250)) }
             }
-            val english = useEnglish(context)
+            val suffix = language(context).replaceFirstChar { it.uppercaseChar() }
             val title = message.getString("title")
             val body = message.getString("body")
-            val displayBody = if (english) reminder.optString("descriptionEn", body) else body
+            val displayBody = reminder.optString("description$suffix", body)
             val notification = builder.setSmallIcon(R.drawable.ic_care_notification)
-                .setContentTitle(if (english) reminder.optString("titleEn", title) else title)
+                .setContentTitle(reminder.optString("title$suffix", title))
                 .setContentText(displayBody)
                 .setStyle(Notification.BigTextStyle().bigText(displayBody))
                 .setContentIntent(click).setAutoCancel(true).build()

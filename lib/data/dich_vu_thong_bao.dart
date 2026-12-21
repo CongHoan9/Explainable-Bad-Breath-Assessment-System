@@ -118,7 +118,17 @@ class CareNotificationService {
     String? accountStorageId,
   }) async {
     // Android có thể phát lời nhắc khi ứng dụng đã đóng.
-    final english = await AppStrings.forLocale(AppLanguage.en.locale!);
+    final catalogs = <String, AppStrings>{};
+    if (reminders.any(
+      (r) => r.hasSystemTitle || r.id.startsWith('rem_calendar_'),
+    )) {
+      for (final locale in AppLanguage.supportedLocales) {
+        final code = locale.languageCode;
+        if (code == 'vi') continue;
+        final suffix = code[0].toUpperCase() + code.substring(1);
+        catalogs[suffix] = await AppStrings.forLocale(locale);
+      }
+    }
     await _invoke('sync', {
       'accountId': ?accountStorageId,
       'reminders': reminders
@@ -127,11 +137,15 @@ class CareNotificationService {
               'id': reminder.id,
               'title': reminder.title,
               'description': reminder.description,
-              if (reminder.hasSystemTitle)
-                'titleEn': english.translate(reminder.title),
-              if (reminder.hasSystemTitle ||
-                  reminder.id.startsWith('rem_calendar_'))
-                'descriptionEn': english.translate(reminder.description),
+              for (final entry in catalogs.entries) ...{
+                if (reminder.hasSystemTitle)
+                  'title${entry.key}': entry.value.translate(reminder.title),
+                if (reminder.hasSystemTitle ||
+                    reminder.id.startsWith('rem_calendar_'))
+                  'description${entry.key}': entry.value.translate(
+                    reminder.description,
+                  ),
+              },
               'hour': reminder.hour,
               'minute': reminder.minute,
               'daysOfWeek': reminder.daysOfWeek,

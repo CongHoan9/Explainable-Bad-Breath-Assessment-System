@@ -21,22 +21,56 @@ enum _ConsultationTopic {
       .toLowerCase()
       .replaceFirst(RegExp(r'[?.!]+$'), '')
       .trim()) {
+    '结果' ||
+    '评估结果' ||
+    '最新结果' ||
+    '結果' ||
+    '最新の結果' ||
+    '결과' ||
+    '최근 결과' ||
+    '查看结果' ||
+    '結果を見る' ||
+    '결과 보기' ||
     'results' ||
     'latest results' ||
     'view results' ||
     'kết quả' ||
     'kết quả gần nhất' ||
     'xem kết quả' => result,
+    '就诊指南' ||
+    '受診ガイド' ||
+    '진료 안내' ||
+    '就医' ||
+    '受診' ||
+    '진료받기' ||
     'see a doctor' ||
     'visit guide' ||
     'đi khám' ||
     'hướng dẫn đi khám' => visit,
+    '咨询日历' ||
+    '相談カレンダー' ||
+    '상담 일정' ||
+    '预约' ||
+    '予約' ||
+    '예약' ||
     'consultation calendar' ||
+    '护理日历' ||
+    'ケアカレンダー' ||
+    '관리 일정' ||
     'care calendar' ||
     'appointment' ||
     'lịch tư vấn' ||
     'lịch chăm sóc' ||
     'lịch hẹn' => calendar,
+    '联系医生' ||
+    '医師に相談' ||
+    '의사에게 문의' ||
+    '起草消息' ||
+    'メッセージの下書き' ||
+    '메시지 초안' ||
+    '给医生留言' ||
+    '医師にメッセージ' ||
+    '의사에게 메시지 보내기' ||
     'draft message' ||
     'message a doctor' ||
     'contact a doctor' ||

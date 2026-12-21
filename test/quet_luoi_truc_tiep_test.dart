@@ -8,6 +8,91 @@ import 'package:mobileapp/engine/vision/kieu_du_lieu_thi_giac.dart';
 import 'package:mobileapp/ui/man_hinh_chup_anh.dart';
 
 void main() {
+  group('Live tracking', () {
+    const guide = Rect.fromLTWH(0, 0, 200, 250);
+    const tongue = Rect.fromLTWH(50, 45, 100, 160);
+    late LiveTongueGate gate;
+    setUp(() => gate = LiveTongueGate());
+    LiveTongueStatus scan(int ms, {double score = .92, Rect box = tongue}) =>
+        gate.check(box, guide, score, Duration(milliseconds: ms));
+
+    test('A slight offset is allowed only with a complete safe border', () {
+      final offset = tongue.shift(const Offset(28, 32));
+      expect(gate.fitsGuide(offset, guide, .9), isTrue);
+      expect(gate.confirmSurface(offset, guide, .9), LiveTongueStatus.capture);
+      expect(
+        gate.fitsGuide(tongue.shift(const Offset(31, 0)), guide, .9),
+        isFalse,
+      );
+      const clipped = Rect.fromLTWH(3, 45, 150, 160);
+      expect(gate.fitsGuide(clipped, guide, .9), isFalse);
+      expect(gate.confirmSurface(clipped, guide, .9), LiveTongueStatus.align);
+    });
+
+    test(
+      'One weak match keeps progress but never counts as a valid sample',
+      () {
+        scan(0);
+        scan(170);
+        final before = gate.progress;
+        expect(scan(330, score: .72), LiveTongueStatus.searching);
+        expect(gate.recovering, isTrue);
+        expect(gate.progress, before);
+        expect(scan(500), LiveTongueStatus.steady);
+        expect(scan(550), LiveTongueStatus.capture);
+        expect(
+          gate.confirmSurface(tongue, guide, .79),
+          LiveTongueStatus.searching,
+        );
+      },
+    );
+
+    test('Weak matches cannot start, finish or repeatedly extend a hold', () {
+      expect(scan(0, score: .74), LiveTongueStatus.searching);
+      expect(gate.recovering, isFalse);
+      scan(100);
+      scan(280);
+      scan(460);
+      expect(scan(600, score: .79), LiveTongueStatus.searching);
+      expect(scan(720, score: .79), LiveTongueStatus.searching);
+      expect(gate.progress, 0);
+      expect(scan(840), LiveTongueStatus.steady);
+    });
+
+    test('A lost, shifted or stale candidate discards previous samples', () {
+      for (final (score, box) in [
+        (.64, tongue),
+        (.72, tongue.shift(const Offset(24, 0))),
+        (.75, tongue.shift(const Offset(0, 41))),
+      ]) {
+        gate.reset();
+        scan(0);
+        scan(160);
+        scan(320);
+        scan(500, score: score, box: box);
+        expect(gate.progress, 0);
+      }
+      scan(600);
+      scan(760);
+      scan(920);
+      scan(1100, score: .72);
+      expect(scan(1421), LiveTongueStatus.steady);
+      expect(gate.progress, 0);
+    });
+
+    test('Movement does not count as the first sharp sample', () {
+      scan(0);
+      expect(
+        scan(170, box: tongue.shift(const Offset(20, 0))),
+        LiveTongueStatus.moving,
+      );
+      scan(340);
+      scan(510);
+      expect(scan(680), LiveTongueStatus.steady);
+      expect(scan(850), LiveTongueStatus.capture);
+    });
+  });
+
   test(
     'Camera starts white and only turns red after an unsuccessful search',
     () {

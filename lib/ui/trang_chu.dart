@@ -915,25 +915,20 @@ class BreathCareBottomNav extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Padding(
-      padding: const EdgeInsets.fromLTRB(12, 4, 12, 8),
-      child: Center(
-        heightFactor: 1,
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: BreathCareColors.maxContentWidth,
-          ),
-          child: Material(
-            key: const ValueKey('floating-bottom-nav'),
-            color: BreathCareColors.surface,
-            elevation: 8,
-            shadowColor: const Color(0x6602346F),
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(24),
-              side: const BorderSide(color: BreathCareColors.border),
+    return Material(
+      key: const ValueKey('fixed-bottom-nav'),
+      color: BreathCareColors.surface,
+      shape: const Border(top: BorderSide(color: BreathCareColors.border)),
+      child: SafeArea(
+        top: false,
+        child: Center(
+          heightFactor: 1,
+          child: ConstrainedBox(
+            constraints: const BoxConstraints(
+              maxWidth: BreathCareColors.maxContentWidth,
             ),
             child: Padding(
-              padding: const EdgeInsets.all(5),
+              padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 5),
               child: Row(
                 children: [
                   Expanded(

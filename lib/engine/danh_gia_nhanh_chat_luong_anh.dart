@@ -391,7 +391,7 @@ class LightweightTongueQualityModel {
       }
     } else if (!isSharp) {
       statusTitle = 'Ảnh chụp bị mờ nét';
-      rejectionReason = 'Ảnh chụp bị rung hoặc mờ nét. Hãy giữ yên máy trong 1 giây khi bấm chụp.';
+      rejectionReason = 'Ảnh bị rung hoặc mờ. Hãy giữ máy ổn định khi tự chụp.';
     } else if (!isLightingGood) {
       final lightDesc = avgBrightness < minBrightness
           ? 'quá tối'
