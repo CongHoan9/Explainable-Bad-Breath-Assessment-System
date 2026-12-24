@@ -1,6 +1,7 @@
 import 'dart:convert';
 
 import '../../model/nguoi_duoc_danh_gia.dart';
+import '../../model/ngay_sinh.dart';
 
 /// Loại nhắc nhở chăm sóc sức khỏe răng miệng & theo dõi lâm sàng.
 enum CareReminderType {
@@ -103,13 +104,7 @@ class UserProfileRecord {
     return '$mins phút $secs giây';
   }
 
-  int? get currentAge {
-    final birthday = DateTime.tryParse(birthDate);
-    if (birthday == null) return age;
-    final now = DateTime.now();
-    final birthdayThisYear = DateTime(now.year, birthday.month, birthday.day);
-    return now.year - birthday.year - (now.isBefore(birthdayThisYear) ? 1 : 0);
-  }
+  int? get currentAge => BirthDate.age(birthDate) ?? age;
 
   UserProfileRecord copyWith({
     String? pseudonymCode,

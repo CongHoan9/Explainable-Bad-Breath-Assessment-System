@@ -1,13 +1,21 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../l10n/ngon_ngu.dart';
 import '../data/kho_tai_khoan.dart';
+import '../l10n/ngon_ngu.dart';
+import 'components/xac_thuc.dart';
+import 'components/thong_tin_ca_nhan.dart';
 import 'theme/giao_dien_chung.dart';
 
 class BreathCareRegistrationScreen extends StatefulWidget {
-  const BreathCareRegistrationScreen({super.key, required this.repository});
+  const BreathCareRegistrationScreen({
+    super.key,
+    required this.repository,
+    this.onSignIn,
+  });
 
   final LocalAccountRepository repository;
+  final VoidCallback? onSignIn;
 
   @override
   State<BreathCareRegistrationScreen> createState() =>
@@ -20,34 +28,33 @@ class _BreathCareRegistrationScreenState
     'Họ và tên',
     'Thông tin cá nhân',
     'Thông tin đăng nhập',
-    'Mật khẩu',
+    'Bảo mật tài khoản',
   ];
-
   final _forms = List.generate(_headings.length, (_) => GlobalKey<FormState>());
   final _familyName = TextEditingController();
   final _givenName = TextEditingController();
-  final _age = TextEditingController();
-  final _occupation = TextEditingController();
-  final _address = TextEditingController();
+  final _personal = PersonalFormData();
   final _contact = TextEditingController();
   final _password = TextEditingController();
   final _confirmation = TextEditingController();
   int _step = 0;
   bool _useEmail = false;
   bool _busy = false;
-  bool _showPasswords = false;
   String? _error;
+  String? _contactError;
 
   @override
   void dispose() {
-    _familyName.dispose();
-    _givenName.dispose();
-    _age.dispose();
-    _occupation.dispose();
-    _address.dispose();
-    _contact.dispose();
-    _password.dispose();
-    _confirmation.dispose();
+    _personal.dispose();
+    for (final field in [
+      _familyName,
+      _givenName,
+      _contact,
+      _password,
+      _confirmation,
+    ]) {
+      field.dispose();
+    }
     super.dispose();
   }
 
@@ -64,7 +71,16 @@ class _BreathCareRegistrationScreenState
     }
   }
 
-  // Kiểm tra từng bước và chỉ tạo tài khoản khi hoàn tất bước cuối.
+  void _selectEmail(bool value) {
+    if (_useEmail == value) return;
+    FocusScope.of(context).unfocus();
+    setState(() {
+      _useEmail = value;
+      _contact.clear();
+      _contactError = null;
+    });
+  }
+
   Future<void> _continue() async {
     if (_busy || !_forms[_step].currentState!.validate()) return;
     FocusScope.of(context).unfocus();
@@ -84,17 +100,28 @@ class _BreathCareRegistrationScreenState
         familyName: _familyName.text,
         givenName: _givenName.text,
         profile: AccountProfileSeed(
-          age: int.parse(_age.text.trim()),
-          occupation: _occupation.text,
-          address: _address.text,
+          birthDate: _personal.birthDate,
+          gender: _personal.gender!,
+          occupation: _personal.occupation.text,
+          address: _personal.address,
         ),
         contact: _contact.text,
         password: _password.text,
         passwordConfirmation: _confirmation.text,
       );
-      if (mounted) Navigator.of(context).pop(account);
+      if (!mounted) return;
+      TextInput.finishAutofillContext();
+      Navigator.of(context).pop(account);
     } on LocalAccountException catch (error) {
-      if (mounted) setState(() => _error = error.message);
+      if (!mounted) return;
+      setState(() {
+        if (error.duplicateContact) {
+          _step = 2;
+          _contactError = error.message;
+        } else {
+          _error = error.message;
+        }
+      });
     } catch (_) {
       if (mounted) {
         setState(() => _error = 'Chưa tạo được tài khoản. Vui lòng thử lại.');
@@ -104,84 +131,28 @@ class _BreathCareRegistrationScreenState
     }
   }
 
-  Widget _field(
-    TextEditingController controller,
-    String label, {
-    TextInputType? inputType,
-    TextCapitalization capitalization = TextCapitalization.none,
-    int? length,
-    bool password = false,
-    String? Function(String?)? validate,
-  }) {
-    return TextFormField(
-      controller: controller,
-      enabled: !_busy,
-      keyboardType: inputType,
-      textCapitalization: capitalization,
-      maxLength: length,
-      obscureText: password && !_showPasswords,
-      autocorrect: !password && inputType != TextInputType.emailAddress,
-      enableSuggestions: !password,
-      decoration: InputDecoration(
-        labelText: context.tr(label),
-        border: const OutlineInputBorder(),
-        counterText: '',
-      ),
-      validator:
-          validate ??
-          (value) => (value?.trim().isEmpty ?? true)
-              ? context.tr('Thông tin này là bắt buộc.')
-              : null,
-      onChanged: (_) {
-        if (_error != null) setState(() => _error = null);
-      },
-    );
-  }
-
   List<Widget> _stepFields() => switch (_step) {
     0 => [
-      _field(
-        _familyName,
-        'Họ',
+      AuthTextField(
+        controller: _familyName,
+        label: 'Họ',
+        icon: Icons.person_outline_rounded,
         capitalization: TextCapitalization.words,
-        length: 60,
+        maxLength: 60,
+        autofillHints: const [AutofillHints.familyName],
       ),
-      _field(
-        _givenName,
-        'Tên',
+      AuthTextField(
+        controller: _givenName,
+        label: 'Tên',
+        icon: Icons.person_outline_rounded,
         capitalization: TextCapitalization.words,
-        length: 60,
+        maxLength: 60,
+        autofillHints: const [AutofillHints.givenName],
+        onSubmitted: _continue,
       ),
     ],
-    1 => [
-      _field(
-        _age,
-        'Tuổi',
-        inputType: TextInputType.number,
-        length: 3,
-        validate: (value) {
-          final age = int.tryParse(value?.trim() ?? '');
-          return age == null || age < 1 || age > 120
-              ? context.tr('Nhập tuổi từ 1 đến 120.')
-              : null;
-        },
-      ),
-      _field(
-        _occupation,
-        'Công việc',
-        capitalization: TextCapitalization.sentences,
-        length: 100,
-      ),
-      _field(
-        _address,
-        'Địa chỉ',
-        inputType: TextInputType.streetAddress,
-        capitalization: TextCapitalization.sentences,
-        length: 200,
-      ),
-    ],
+    1 => [PersonalFields(data: _personal)],
     2 => [
-      Text(context.tr('Chọn số điện thoại hoặc email để đăng nhập.')),
       Wrap(
         spacing: 8,
         runSpacing: 8,
@@ -189,128 +160,148 @@ class _BreathCareRegistrationScreenState
           ChoiceChip(
             label: Text(context.tr('Số điện thoại')),
             selected: !_useEmail,
-            onSelected: (_) => setState(() => _useEmail = false),
+            onSelected: (_) => _selectEmail(false),
           ),
           ChoiceChip(
             label: const Text('Email'),
             selected: _useEmail,
-            onSelected: (_) => setState(() => _useEmail = true),
+            onSelected: (_) => _selectEmail(true),
           ),
         ],
       ),
-      _field(
-        _contact,
-        _useEmail ? 'Địa chỉ email' : context.tr('Nhập số điện thoại'),
-        inputType: _useEmail ? TextInputType.emailAddress : TextInputType.phone,
-        length: _useEmail ? 254 : 24,
-        validate: (value) {
-          final contact = AccountContact.parse(value ?? '');
+      AuthTextField(
+        key: ValueKey(_useEmail),
+        controller: _contact,
+        label: _useEmail ? 'Địa chỉ email' : 'Nhập số điện thoại',
+        icon: _useEmail ? Icons.mail_outline_rounded : Icons.phone_outlined,
+        keyboardType: _useEmail
+            ? TextInputType.emailAddress
+            : TextInputType.phone,
+        autofillHints: [
+          _useEmail ? AutofillHints.email : AutofillHints.telephoneNumber,
+        ],
+        maxLength: _useEmail ? 254 : 24,
+        error: _contactError,
+        onChanged: () {
+          if (_contactError != null) setState(() => _contactError = null);
+        },
+        validator: (value) {
+          final contact = AccountContact.forRegistration(value ?? '');
           return contact == null || contact.isEmail != _useEmail
-              ? (_useEmail
-                    ? context.tr('Nhập email hợp lệ.')
-                    : context.tr('Nhập số điện thoại hợp lệ.'))
+              ? context.tr(
+                  _useEmail
+                      ? 'Nhập email hợp lệ.'
+                      : 'Nhập số điện thoại hợp lệ.',
+                )
               : null;
         },
+        onSubmitted: _continue,
       ),
     ],
     _ => [
-      _field(
-        _password,
-        context.tr('Nhập mật khẩu'),
-        password: true,
-        length: 256,
-        validate: (value) => (value?.length ?? 0) < 8
+      PasswordTextField(
+        controller: _password,
+        enabled: !_busy,
+        newPassword: true,
+        onChanged: () {
+          if (_confirmation.text.isNotEmpty) {
+            _forms[_step].currentState?.validate();
+          }
+        },
+        validator: (value) =>
+            (value?.length ?? 0) < LocalAccountRepository.minimumPasswordLength
             ? context.tr('Nhập ít nhất 8 ký tự.')
             : null,
       ),
-      _field(
-        _confirmation,
-        'Xác nhận mật khẩu',
-        password: true,
-        length: 256,
-        validate: (value) => value != _password.text
+      PasswordTextField(
+        controller: _confirmation,
+        enabled: !_busy,
+        newPassword: true,
+        confirmation: true,
+        validator: (value) => value == null || value.isEmpty
+            ? context.tr('Thông tin này là bắt buộc.')
+            : value != _password.text
             ? context.tr('Mật khẩu xác nhận chưa trùng khớp.')
             : null,
-      ),
-      CheckboxListTile(
-        contentPadding: EdgeInsets.zero,
-        title: Text(context.tr('Hiện mật khẩu')),
-        value: _showPasswords,
-        onChanged: _busy
-            ? null
-            : (value) => setState(() => _showPasswords = value ?? false),
+        onSubmitted: _continue,
       ),
     ],
   };
 
   @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: _step == 0 && !_busy,
-    onPopInvokedWithResult: (didPop, _) {
-      if (!didPop && _step > 0 && !_busy) _back();
-    },
-    child: Scaffold(
-      appBar: AppBar(
-        leading: IconButton(
-          tooltip: context.tr('Quay lại'),
-          onPressed: _busy ? null : _back,
-          icon: const Icon(Icons.arrow_back),
-        ),
-        title: Text(context.tr('Tạo tài khoản')),
-      ),
-      body: SafeArea(
-        child: Center(
-          child: SingleChildScrollView(
-            key: ValueKey(_step),
-            padding: const EdgeInsets.all(20),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 400),
-              child: Form(
-                key: _forms[_step],
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    Text(context.tr('Bước ${_step + 1}/${_headings.length}')),
-                    const SizedBox(height: 6),
-                    Text(
-                      context.tr(_headings[_step]),
-                      style: Theme.of(context).textTheme.titleLarge,
-                    ),
-                    const SizedBox(height: 20),
-                    for (final field in _stepFields()) ...[
-                      field,
-                      const SizedBox(height: 12),
-                    ],
-                    if (_error case final error?)
-                      Semantics(
-                        liveRegion: true,
-                        child: Text(
-                          context.tr(error),
-                          style: const TextStyle(
-                            color: BreathCareColors.alertText,
-                          ),
-                        ),
-                      ),
-                    const SizedBox(height: 8),
-                    FilledButton(
-                      onPressed: _busy ? null : _continue,
-                      child: Text(
-                        context.tr(
-                          _busy
-                              ? 'Đang tạo tài khoản…'
-                              : _step == _headings.length - 1
-                              ? 'Đăng ký'
-                              : 'Tiếp tục',
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+  Widget build(BuildContext context) => AutofillGroup(
+    onDisposeAction: AutofillContextAction.cancel,
+    child: AuthLayout(
+      title: 'Tạo tài khoản',
+      busy: _busy,
+      step: _step,
+      onBack: _back,
+      children: [
+        Row(
+          children: [
+            Text(
+              context.tr('Bước ${_step + 1}/${_headings.length}'),
+              style: const TextStyle(
+                color: BreathCareColors.primary,
+                fontSize: 13,
+                fontWeight: FontWeight.w700,
               ),
             ),
+            const SizedBox(width: 16),
+            for (var i = 0; i < _headings.length; i++)
+              Expanded(
+                child: Container(
+                  margin: const EdgeInsets.only(left: 4),
+                  height: 4,
+                  decoration: BoxDecoration(
+                    borderRadius: BorderRadius.circular(4),
+                    color: i <= _step
+                        ? BreathCareColors.primary
+                        : BreathCareColors.border,
+                  ),
+                ),
+              ),
+          ],
+        ),
+        const SizedBox(height: 12),
+        Text(
+          context.tr(_headings[_step]),
+          style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+        ),
+        Form(
+          key: _forms[_step],
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              for (final field in _stepFields()) ...[
+                const SizedBox(height: 16),
+                field,
+              ],
+            ],
           ),
         ),
-      ),
+        if (_error case final error?) ...[
+          const SizedBox(height: 16),
+          AuthErrorMessage(text: error),
+        ],
+        const SizedBox(height: 24),
+        AuthPrimaryButton(
+          label: _step == _headings.length - 1 ? 'Đăng ký' : 'Tiếp tục',
+          busy: _busy,
+          loadingLabel: 'Đang tạo tài khoản…',
+          onPressed: _continue,
+        ),
+        const SizedBox(height: 16),
+        AuthFooter(
+          signIn: true,
+          onPressed: _busy
+              ? null
+              : () {
+                  widget.onSignIn?.call();
+                  Navigator.of(context).pop();
+                },
+        ),
+      ],
     ),
   );
 }

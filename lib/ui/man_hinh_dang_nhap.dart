@@ -1,10 +1,11 @@
+import 'package:flutter/services.dart';
 import 'package:material_ui/material_ui.dart';
 
-import '../l10n/ngon_ngu.dart';
 import '../data/kho_tai_khoan.dart';
+import '../l10n/ngon_ngu.dart';
+import 'components/xac_thuc.dart';
 import 'man_hinh_dang_ky.dart';
-import 'man_hinh_chao.dart';
-import 'components/hieu_ung_mo_man_hinh.dart';
+import 'man_hinh_quen_mat_khau.dart';
 import 'theme/giao_dien_chung.dart';
 
 class BreathCareSignInScreen extends StatefulWidget {
@@ -12,10 +13,12 @@ class BreathCareSignInScreen extends StatefulWidget {
     super.key,
     required this.repository,
     required this.onAuthenticated,
+    this.sessionExpired = false,
   });
 
   final LocalAccountRepository repository;
   final Future<void> Function(LocalAccount) onAuthenticated;
+  final bool sessionExpired;
 
   @override
   State<BreathCareSignInScreen> createState() => _BreathCareSignInScreenState();
@@ -26,7 +29,6 @@ class _BreathCareSignInScreenState extends State<BreathCareSignInScreen> {
   final _contact = TextEditingController();
   final _password = TextEditingController();
   bool _busy = false;
-  bool _hidePassword = true;
   String? _error;
 
   @override
@@ -36,17 +38,19 @@ class _BreathCareSignInScreenState extends State<BreathCareSignInScreen> {
     super.dispose();
   }
 
-  Future<void> _submit() async {
+  void _submit() {
     if (_busy || !_formKey.currentState!.validate()) return;
-    await _authenticate(
+    _authenticate(
       () => widget.repository.signIn(
         contact: _contact.text,
         password: _password.text,
       ),
+      savePassword: true,
     );
   }
 
   Future<void> _openRegistration() async {
+    FocusScope.of(context).unfocus();
     final account = await Navigator.of(context).push<LocalAccount>(
       MaterialPageRoute(
         builder: (_) =>
@@ -56,18 +60,20 @@ class _BreathCareSignInScreenState extends State<BreathCareSignInScreen> {
     if (account != null && mounted) await _authenticate(() async => account);
   }
 
-  // Xử lý chung kết quả đăng nhập bằng mật khẩu và Google.
-  Future<void> _authenticate(Future<LocalAccount?> Function() request) async {
+  Future<void> _authenticate(
+    Future<LocalAccount?> Function() request, {
+    bool savePassword = false,
+  }) async {
     if (_busy) return;
     FocusScope.of(context).unfocus();
     setState(() {
       _busy = true;
       _error = null;
     });
-
     try {
       final account = await request();
       if (!mounted || account == null) return;
+      if (savePassword) TextInput.finishAutofillContext();
       _password.clear();
       await widget.onAuthenticated(account);
     } on LocalAccountException catch (error) {
@@ -83,284 +89,115 @@ class _BreathCareSignInScreenState extends State<BreathCareSignInScreen> {
     }
   }
 
-  @override
-  Widget build(BuildContext context) => PopScope(
-    canPop: !_busy,
-    child: Scaffold(
-      backgroundColor: BreathCareColors.background,
-      appBar: AppBar(
-        backgroundColor: BreathCareColors.background,
-        titleSpacing: 0,
-        leading: BackButton(
-          onPressed: _busy ? null : () => Navigator.of(context).maybePop(),
-        ),
-        title: const Row(
-          children: [
-            BreathCareMark(size: 30),
-            SizedBox(width: 8),
-            Flexible(
-              child: Text(
-                'BreathCare AI',
-                maxLines: 1,
-                overflow: TextOverflow.ellipsis,
-                style: TextStyle(fontSize: 14, fontWeight: FontWeight.w800),
-              ),
-            ),
-          ],
-        ),
-      ),
-      body: SafeArea(
-        top: false,
-        child: Align(
-          alignment: Alignment.topCenter,
-          child: SingleChildScrollView(
-            keyboardDismissBehavior: ScrollViewKeyboardDismissBehavior.onDrag,
-            padding: const EdgeInsets.fromLTRB(18, 8, 18, 24),
-            child: ConstrainedBox(
-              constraints: const BoxConstraints(maxWidth: 450),
-              child: ScreenEntrance(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.stretch,
-                  children: [
-                    const _SignInBanner(),
-                    const SizedBox(height: 14),
-                    Container(
-                      padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-                      decoration: BoxDecoration(
-                        color: BreathCareColors.surface,
-                        borderRadius: BorderRadius.circular(22),
-                        border: Border.all(color: BreathCareColors.border),
-                      ),
-                      child: Form(
-                        key: _formKey,
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.stretch,
-                          children: [
-                            TextFormField(
-                              controller: _contact,
-                              enabled: !_busy,
-                              keyboardType: TextInputType.emailAddress,
-                              textInputAction: TextInputAction.next,
-                              autocorrect: false,
-                              maxLength: 254,
-                              decoration: _decoration(
-                                'Số điện thoại hoặc email',
-                                Icons.person_outline,
-                              ),
-                              validator: (value) =>
-                                  AccountContact.parse(value ?? '') == null
-                                  ? context.tr(
-                                      'Nhập số điện thoại hoặc email hợp lệ.',
-                                    )
-                                  : null,
-                            ),
-                            const SizedBox(height: 12),
-                            TextFormField(
-                              controller: _password,
-                              enabled: !_busy,
-                              obscureText: _hidePassword,
-                              autocorrect: false,
-                              enableSuggestions: false,
-                              maxLength: 256,
-                              textInputAction: TextInputAction.done,
-                              onFieldSubmitted: (_) => _submit(),
-                              decoration:
-                                  _decoration(
-                                    'Mật khẩu',
-                                    Icons.lock_outline,
-                                  ).copyWith(
-                                    suffixIcon: IconButton(
-                                      tooltip: context.tr(
-                                        _hidePassword
-                                            ? 'Hiện mật khẩu'
-                                            : 'Ẩn mật khẩu',
-                                      ),
-                                      onPressed: _busy
-                                          ? null
-                                          : () => setState(
-                                              () => _hidePassword =
-                                                  !_hidePassword,
-                                            ),
-                                      icon: Icon(
-                                        _hidePassword
-                                            ? Icons.visibility_outlined
-                                            : Icons.visibility_off_outlined,
-                                      ),
-                                    ),
-                                  ),
-                              validator: (value) =>
-                                  value == null || value.isEmpty
-                                  ? context.tr('Nhập mật khẩu.')
-                                  : null,
-                            ),
-                            if (_error case final error?) ...[
-                              const SizedBox(height: 12),
-                              Semantics(
-                                liveRegion: true,
-                                child: Text(
-                                  context.tr(error),
-                                  style: const TextStyle(
-                                    color: BreathCareColors.alertText,
-                                    fontSize: 12,
-                                  ),
-                                ),
-                              ),
-                            ],
-                            const SizedBox(height: 16),
-                            FilledButton(
-                              onPressed: _busy ? null : _submit,
-                              style: FilledButton.styleFrom(
-                                minimumSize: const Size.fromHeight(50),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              child: _busy
-                                  ? SizedBox.square(
-                                      dimension: 20,
-                                      child: CircularProgressIndicator(
-                                        strokeWidth: 2,
-                                        semanticsLabel: context.tr(
-                                          'Đang đăng nhập',
-                                        ),
-                                      ),
-                                    )
-                                  : Text(context.tr('Đăng nhập')),
-                            ),
-                            const SizedBox(height: 10),
-                            OutlinedButton.icon(
-                              onPressed: _busy
-                                  ? null
-                                  : () => _authenticate(
-                                      widget.repository.signInWithGoogle,
-                                    ),
-                              style: OutlinedButton.styleFrom(
-                                backgroundColor: BreathCareColors.surface,
-                                foregroundColor: BreathCareColors.textPrimary,
-                                side: const BorderSide(
-                                  color: BreathCareColors.borderStrong,
-                                ),
-                                minimumSize: const Size.fromHeight(50),
-                                shape: RoundedRectangleBorder(
-                                  borderRadius: BorderRadius.circular(14),
-                                ),
-                              ),
-                              icon: Image.asset(
-                                'assets/images/google_g.png',
-                                width: 18,
-                                height: 18,
-                                fit: BoxFit.contain,
-                                excludeFromSemantics: true,
-                              ),
-                              label: Text(
-                                context.tr('Đăng nhập bằng Google'),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                            const SizedBox(height: 3),
-                            TextButton(
-                              onPressed: _busy ? null : _openRegistration,
-                              child: Text(
-                                context.tr('Chưa có tài khoản? Đăng ký'),
-                                textAlign: TextAlign.center,
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-            ),
-          ),
-        ),
-      ),
-    ),
-  );
-
-  InputDecoration _decoration(String label, IconData icon) {
-    const border = OutlineInputBorder(
-      borderRadius: BorderRadius.all(Radius.circular(14)),
-      borderSide: BorderSide(color: BreathCareColors.borderStrong),
-    );
-    return InputDecoration(
-      labelText: context.tr(label),
-      labelStyle: const TextStyle(fontSize: 12, fontWeight: FontWeight.w600),
-      floatingLabelBehavior: FloatingLabelBehavior.always,
-      prefixIcon: Icon(icon, color: BreathCareColors.primary),
-      filled: true,
-      fillColor: BreathCareColors.background,
-      enabledBorder: border,
-      border: border,
-      counterText: '',
-      errorMaxLines: 3,
-    );
+  void _clearError() {
+    if (_error != null) setState(() => _error = null);
   }
-}
-
-class _SignInBanner extends StatelessWidget {
-  const _SignInBanner();
 
   @override
-  Widget build(BuildContext context) => ClipRRect(
-    borderRadius: BorderRadius.circular(22),
-    child: DecoratedBox(
-      decoration: const BoxDecoration(
-        gradient: LinearGradient(
-          begin: Alignment.bottomLeft,
-          end: Alignment.topRight,
-          colors: [BreathCareColors.primaryDark, BreathCareColors.primary],
+  Widget build(BuildContext context) => AuthLayout(
+    title: 'Chào mừng trở lại',
+    busy: _busy,
+    showBack: !widget.sessionExpired,
+    children: [
+      if (widget.sessionExpired) ...[
+        const AuthErrorMessage(
+          text: 'Phiên đăng nhập đã hết hạn. Vui lòng đăng nhập lại.',
+        ),
+        const SizedBox(height: 16),
+      ],
+      AutofillGroup(
+        onDisposeAction: AutofillContextAction.cancel,
+        child: Form(
+          key: _formKey,
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              AuthTextField(
+                controller: _contact,
+                enabled: !_busy,
+                label: 'Số điện thoại hoặc email',
+                icon: Icons.person_outline_rounded,
+                keyboardType: TextInputType.emailAddress,
+                maxLength: 254,
+                autofillHints: const [
+                  AutofillHints.username,
+                  AutofillHints.email,
+                  AutofillHints.telephoneNumber,
+                ],
+                onChanged: _clearError,
+                validator: (value) => AccountContact.parse(value ?? '') == null
+                    ? context.tr('Nhập số điện thoại hoặc email hợp lệ.')
+                    : null,
+              ),
+              const SizedBox(height: 16),
+              PasswordTextField(
+                controller: _password,
+                enabled: !_busy,
+                onSubmitted: _submit,
+                onChanged: _clearError,
+                validator: (value) => value == null || value.isEmpty
+                    ? context.tr('Nhập mật khẩu.')
+                    : null,
+              ),
+            ],
+          ),
         ),
       ),
-      child: Stack(
-        children: [
-          const Positioned(
-            top: -20,
-            right: -12,
-            child: Icon(
-              Icons.shield_outlined,
-              size: 144,
-              color: Color(0x29C2EFFF),
-            ),
-          ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(18, 18, 18, 16),
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Container(
-                  width: 28,
-                  height: 4,
-                  decoration: BoxDecoration(
-                    color: BreathCareColors.accent,
-                    borderRadius: BorderRadius.circular(2),
-                  ),
-                ),
-                const SizedBox(height: 10),
-                Text(
-                  context.tr('Chào mừng trở lại'),
-                  style: TextStyle(
-                    color: BreathCareColors.onPrimary,
-                    fontSize: 24,
-                    fontWeight: FontWeight.w800,
-                    height: 1.1,
-                  ),
-                ),
-                const SizedBox(height: 7),
-                Text(
-                  context.tr('Mở hồ sơ và lịch chăm sóc của bạn.'),
-                  style: TextStyle(
-                    color: BreathCareColors.primaryContainer,
-                    fontSize: 12,
-                    height: 1.35,
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
+      Align(
+        alignment: Alignment.centerRight,
+        child: TextButton(
+          onPressed: _busy
+              ? null
+              : () {
+                  FocusScope.of(context).unfocus();
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(
+                      builder: (_) => const BreathCarePasswordHelpScreen(),
+                    ),
+                  );
+                },
+          child: Text(context.tr('Quên mật khẩu')),
+        ),
       ),
-    ),
+      if (_error case final error?) ...[
+        AuthErrorMessage(text: error),
+        const SizedBox(height: 12),
+      ],
+      const SizedBox(height: 8),
+      AuthPrimaryButton(
+        label: 'Đăng nhập',
+        busy: _busy,
+        loadingLabel: 'Đang đăng nhập',
+        onPressed: _submit,
+      ),
+      if (widget.repository.googleAvailable) ...[
+        const SizedBox(height: 12),
+        OutlinedButton.icon(
+          onPressed: _busy
+              ? null
+              : () => _authenticate(widget.repository.signInWithGoogle),
+          style: OutlinedButton.styleFrom(
+            foregroundColor: BreathCareColors.textPrimary,
+            side: const BorderSide(color: BreathCareColors.borderStrong),
+            minimumSize: const Size.fromHeight(54),
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(14),
+            ),
+          ),
+          icon: Image.asset(
+            'assets/images/google_g.png',
+            width: 20,
+            height: 20,
+            excludeFromSemantics: true,
+          ),
+          label: Text(
+            context.tr('Đăng nhập bằng Google'),
+            textAlign: TextAlign.center,
+          ),
+        ),
+      ],
+      const SizedBox(height: 16),
+      AuthFooter(onPressed: _busy ? null : _openRegistration),
+    ],
   );
 }

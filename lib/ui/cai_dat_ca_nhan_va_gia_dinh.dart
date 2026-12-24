@@ -4,6 +4,9 @@ import '../l10n/ngon_ngu.dart';
 import '../data/database/kho_lich_cham_soc.dart';
 import '../data/kho_tai_khoan.dart';
 import '../model/nguoi_duoc_danh_gia.dart';
+import '../model/ngay_sinh.dart';
+import 'components/thong_tin_ca_nhan.dart';
+import 'components/xac_thuc.dart';
 import 'man_hinh_tai_khoan.dart';
 
 /// Cập nhật hồ sơ liên hệ mà không đổi thông tin đăng nhập.
@@ -27,11 +30,9 @@ class _BreathCarePersonalSettingsState
   final _form = GlobalKey<FormState>();
   final _repository = CareScheduleRepository.instance;
   late final TextEditingController _name;
-  late final TextEditingController _birthday;
+  late final PersonalFormData _personal;
   late final TextEditingController _phone;
   late final TextEditingController _email;
-  late final TextEditingController _address;
-  DateTime? _birthDate;
   bool _saving = false;
 
   @override
@@ -49,45 +50,16 @@ class _BreathCarePersonalSettingsState
     _email = TextEditingController(
       text: email == null || email.isEmpty ? widget.account.email : email,
     );
-    _address = TextEditingController(text: profile?.address);
-    _birthDate = DateTime.tryParse(profile?.birthDate ?? '');
-    final date = _birthDate;
-    _birthday = TextEditingController(
-      text: date == null ? '' : _displayDate(date),
-    );
+    _personal = PersonalFormData(profile);
   }
 
   @override
   void dispose() {
     _name.dispose();
-    _birthday.dispose();
+    _personal.dispose();
     _phone.dispose();
     _email.dispose();
-    _address.dispose();
     super.dispose();
-  }
-
-  String _displayDate(DateTime date) =>
-      '${date.day.toString().padLeft(2, '0')}/${date.month.toString().padLeft(2, '0')}/${date.year}';
-
-  Future<void> _selectBirthday() async {
-    final today = DateUtils.dateOnly(DateTime.now());
-    final selected = await showDatePicker(
-      context: context,
-      initialDate:
-          _birthDate ?? DateTime(today.year - 18, today.month, today.day),
-      firstDate: DateTime(1900),
-      lastDate: today,
-      initialDatePickerMode: DatePickerMode.year,
-      helpText: context.tr('Chọn ngày sinh'),
-      confirmText: 'Chọn',
-      cancelText: 'Hủy',
-    );
-    if (selected == null || !mounted) return;
-    setState(() {
-      _birthDate = selected;
-      _birthday.text = _displayDate(selected);
-    });
   }
 
   Future<void> _save() async {
@@ -95,16 +67,19 @@ class _BreathCarePersonalSettingsState
     setState(() => _saving = true);
     try {
       final profile = await _repository.getProfile();
-      final birthday = _birthDate;
+      if (!mounted) return;
+      final age = BirthDate.age(_personal.birthDate)!;
       await _repository.updateProfile(
         profile.copyWith(
           displayName: _name.text.trim(),
-          birthDate: birthday == null
-              ? ''
-              : '${birthday.year}-${birthday.month.toString().padLeft(2, '0')}-${birthday.day.toString().padLeft(2, '0')}',
+          birthDate: _personal.birthDate,
+          age: age,
+          ageGroup: BirthDate.group(age),
+          gender: _personal.gender!,
+          occupation: _personal.occupation.text.trim(),
+          address: _personal.address,
           phone: _phone.text.trim(),
           contactEmail: _email.text.trim(),
-          address: _address.text.trim(),
         ),
       );
       if (mounted) {
@@ -134,58 +109,63 @@ class _BreathCarePersonalSettingsState
         Column(
           crossAxisAlignment: CrossAxisAlignment.stretch,
           children: [
-            TextFormField(
+            AuthTextField(
               controller: _name,
               enabled: !_saving,
-              textCapitalization: TextCapitalization.words,
-              decoration: InputDecoration(labelText: context.tr('Họ và tên')),
-              maxLength: 80,
+              label: 'Họ và tên',
+              icon: Icons.person_outline_rounded,
+              capitalization: TextCapitalization.words,
+              maxLength: 121,
               validator: (value) => value == null || value.trim().isEmpty
                   ? context.tr('Nhập họ và tên.')
                   : null,
             ),
-            const SizedBox(height: 12),
-            TextFormField(
-              controller: _birthday,
+            const SizedBox(height: 16),
+            PersonalFields(
+              data: _personal,
               enabled: !_saving,
-              readOnly: true,
-              onTap: _selectBirthday,
-              decoration: InputDecoration(
-                labelText: context.tr('Ngày tháng năm sinh'),
-                suffixIcon: Icon(Icons.calendar_today_outlined),
-              ),
+              requireOccupation: false,
             ),
-            const SizedBox(height: 12),
-            for (final (controller, label, input, limit) in [
-              (_phone, 'Số điện thoại', TextInputType.phone, 24),
-              (_email, 'Email liên hệ', TextInputType.emailAddress, 254),
-              (_address, 'Địa chỉ', TextInputType.streetAddress, 200),
+            const SizedBox(height: 16),
+            for (final (controller, label, icon, input, limit) in [
+              (
+                _phone,
+                'Số điện thoại',
+                Icons.phone_outlined,
+                TextInputType.phone,
+                24,
+              ),
+              (
+                _email,
+                'Email liên hệ',
+                Icons.mail_outline_rounded,
+                TextInputType.emailAddress,
+                254,
+              ),
             ]) ...[
-              TextFormField(
+              AuthTextField(
                 controller: controller,
                 enabled: !_saving,
+                label: label,
+                icon: icon,
                 keyboardType: input,
                 maxLength: limit,
-                decoration: InputDecoration(
-                  labelText: context.tr(label),
-                  counterText: '',
-                ),
-                validator: controller == _email
-                    ? (value) {
-                        final email = value?.trim() ?? '';
-                        return email.isEmpty ||
-                                RegExp(r'^[^\s@]+@[^\s@]+\.[^\s@]+$')
-                                    .hasMatch(email)
-                            ? null
-                            : context.tr('Nhập địa chỉ email hợp lệ.');
-                      }
-                    : null,
+                onSubmitted: controller == _email ? _save : null,
+                validator: (value) {
+                  if (controller != _email) return null;
+                  final email = value?.trim() ?? '';
+                  return email.isEmpty ||
+                          AccountContact.parse(email)?.isEmail == true
+                      ? null
+                      : context.tr('Nhập địa chỉ email hợp lệ.');
+                },
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 16),
             ],
-            FilledButton(
-              onPressed: _saving ? null : _save,
-              child: Text(context.tr('Lưu thông tin')),
+            AuthPrimaryButton(
+              label: 'Lưu thông tin',
+              busy: _saving,
+              onPressed: _save,
             ),
           ],
         ),

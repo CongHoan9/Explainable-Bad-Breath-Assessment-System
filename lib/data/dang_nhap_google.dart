@@ -27,6 +27,11 @@ class GoogleAccountProvider {
   );
   static Future<void>? _initialization;
 
+  bool get available =>
+      !kIsWeb &&
+      defaultTargetPlatform == TargetPlatform.android &&
+      _webClientId.trim().isNotEmpty;
+
   /// Đăng nhập Google trên Android khi bản cài có Web Client ID.
   Future<GoogleAccountIdentity?> authenticate() async {
     if (kIsWeb || defaultTargetPlatform != TargetPlatform.android) {

@@ -50,9 +50,10 @@ void main() {
       const password = 'Verification only 2026';
       const otherPassword = 'A separate password';
       const profile = AccountProfileSeed(
-        age: 32,
+        birthDate: '1994-05-12',
+        gender: 'female',
         occupation: 'Giáo viên',
-        address: 'Hà Nội',
+        address: 'Phường Ba Đình, Thành phố Hà Nội',
       );
       expect(await repository.restoreSession(), isNull);
       final account = await repository.register(
@@ -75,7 +76,9 @@ void main() {
       expect(other.storageId, isNot(account.storageId));
       expect(other.primaryContact, '+84901234567');
       expect(other.email, isEmpty);
-      expect(other.pendingProfile?.age, 32);
+      expect(other.pendingProfile?.birthDate, '1994-05-12');
+      expect(other.pendingProfile?.gender, 'female');
+      expect(other.pendingProfile?.address, profile.address);
       expect((await repository.restoreSession())?.storageId, other.storageId);
       await repository.completeProfileSetup(other);
       expect((await repository.restoreSession())?.pendingProfile, isNull);
@@ -126,12 +129,17 @@ void main() {
       });
       final google = _TestGoogleAccountProvider();
       final repository = LocalAccountRepository(storage, google);
-      final old = (await repository.restoreSession())!;
-      expect(old.usesLegacyData, isTrue);
-      expect((await repository.restoreSession())?.storageId, old.storageId);
+      final session = await repository.readSession();
+      expect(session.expired, isTrue);
+      expect(session.account, isNull);
+      expect(await repository.restoreSession(), isNull);
+      final migrated = jsonDecode((await storage.read(key: 'breathcare.local_accounts.v1'))!);
+      final old = migrated['accounts']['password:user@example.com'];
+      expect(old['usesLegacyData'], isTrue);
+      expect(old['storageId'], isNotEmpty);
       final first = (await repository.signInWithGoogle())!;
-      expect(first.email, old.email);
-      expect(first.storageId, isNot(old.storageId));
+      expect(first.email, old['email']);
+      expect(first.storageId, isNot(old['storageId']));
       expect(first.usesLegacyData, isFalse);
       await repository.signOut();
       expect(await repository.restoreSession(), isNull);
@@ -209,9 +217,17 @@ void main() {
       expect(find.text('Bước 2/4'), findsOneWidget);
       await submit('Tiếp tục');
       expect(find.text('Bước 2/4'), findsOneWidget);
-      await tester.enterText(fields.at(0), '32');
+      expect(find.text('Tuổi'), findsNothing);
+      expect(find.text('Vui lòng chọn giới tính.'), findsOneWidget);
+      await tester.enterText(fields.at(0), '12051994');
+      await submit('Nữ');
       await tester.enterText(fields.at(1), 'Giáo viên');
-      await tester.enterText(fields.at(2), 'Hà Nội');
+      await submit('Tỉnh / Thành phố');
+      await submit('Thành phố Hà Nội');
+      await submit('Quận / Huyện');
+      await submit('Quận Ba Đình');
+      await submit('Xã / Phường');
+      await submit('Phường Phúc Xá');
       await submit('Tiếp tục');
       expect(find.text('Bước 3/4'), findsOneWidget);
       expect(fields, findsOneWidget);
@@ -229,6 +245,10 @@ void main() {
       expect(repository.registered?.phone, '+84901234567');
       expect(repository.registered?.email, isEmpty);
       expect(repository.registered?.pendingProfile?.occupation, 'Giáo viên');
+      expect(repository.registered?.pendingProfile?.birthDate, '1994-05-12');
+      expect(repository.registered?.pendingProfile?.gender, 'female');
+      expect(repository.registered?.pendingProfile?.address,
+          'Phường Phúc Xá, Quận Ba Đình, Thành phố Hà Nội');
     },
   );
 
@@ -1437,6 +1457,9 @@ Widget _withLargeText(BuildContext context, Widget? child) => MediaQuery(
 );
 
 class _TestAccountRepository extends LocalAccountRepository {
+  @override
+  bool get googleAvailable => true;
+
   LocalAccount? registered;
 
   @override
@@ -1461,7 +1484,7 @@ class _TestAccountRepository extends LocalAccountRepository {
   Future<LocalAccount> signIn({
     required String contact,
     required String password,
-  }) async => LocalAccount(email: contact, name: 'Nguyễn An');
+  }) async => LocalAccount(email: contact, name: 'Nguyễn An', sessionCreatedAt: DateTime.now().toUtc());
 
   @override
   Future<LocalAccount?> signInWithGoogle() async =>

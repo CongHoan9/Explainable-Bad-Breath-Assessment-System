@@ -10,6 +10,7 @@ import 'data/kho_tai_khoan.dart';
 import 'data/bo_nho_anh_tam.dart';
 import 'engine/giao_dien_bo_phan_tich.dart';
 import 'l10n/ngon_ngu.dart';
+import 'model/ngay_sinh.dart';
 import 'engine/vision/danh_gia_anh_sau_chup_onnx.dart';
 import 'ui/dieu_huong_ung_dung.dart';
 import 'ui/cai_dat_ung_dung.dart';
@@ -52,12 +53,9 @@ Future<void> _openAccountWorkspace(LocalAccount? account) async {
         profile.copyWith(
           displayName: account.name,
           age: seed.age,
-          ageGroup: switch (seed.age) {
-            < 18 => 'under18',
-            < 35 => '18-34',
-            < 55 => '35-54',
-            _ => '55+',
-          },
+          ageGroup: BirthDate.group(seed.age),
+          birthDate: seed.birthDate,
+          gender: seed.gender,
           occupation: seed.occupation,
           address: seed.address,
           phone: account.phone,
@@ -85,7 +83,8 @@ class BreathCareApp extends StatefulWidget {
   State<BreathCareApp> createState() => _BreathCareAppState();
 }
 
-class _BreathCareAppState extends State<BreathCareApp> {
+class _BreathCareAppState extends State<BreathCareApp>
+    with WidgetsBindingObserver {
   static const _preferences = FlutterSecureStorage();
   static const _textSizeKey = 'breathcare.text_size';
   static const _languageKey = 'breathcare.language';
@@ -95,6 +94,13 @@ class _BreathCareAppState extends State<BreathCareApp> {
   static const _onboardingKey = 'breathcare.onboarding_completed.v1';
 
   LocalAccount? _account;
+  GlobalKey<NavigatorState> _navigator = GlobalKey<NavigatorState>();
+  Timer? _expiry;
+  final Stopwatch _activeTime = Stopwatch();
+  Duration _initialRemaining = Duration.zero;
+  bool _expired = false;
+  bool _closing = false;
+  bool _closeFailed = false;
   double _textSize = BreathCareTextSize.defaultValue;
   Future<void> _pendingTextSizeWrite = Future<void>.value();
   bool _restoring = true;
@@ -106,7 +112,102 @@ class _BreathCareAppState extends State<BreathCareApp> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addObserver(this);
     _restoreSession();
+  }
+
+  @override
+  void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
+    _expiry?.cancel();
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    final account = _account;
+    if (state == AppLifecycleState.resumed && account != null && !_closing) {
+      unawaited(_checkSession(account));
+    }
+  }
+
+  Future<void> _checkSession(LocalAccount account) async {
+    final repository = widget.accountRepository;
+    if (repository.remaining(account) == Duration.zero) {
+      await _expireSession();
+      return;
+    }
+    try {
+      final saved = await repository.restoreSession();
+      if (!mounted || _account != account || _closing) return;
+      if (saved == null ||
+          saved.storageId != account.storageId ||
+          saved.sessionCreatedAt != account.sessionCreatedAt) {
+        await _expireSession();
+      } else {
+        _scheduleExpiry(account);
+      }
+    } catch (_) {
+      if (mounted && _account == account) await _expireSession();
+    }
+  }
+
+  // Tính lại sau khi thiết bị ngủ. Lùi đồng hồ không được kéo dài hẹn giờ.
+  bool _scheduleExpiry(LocalAccount account) {
+    final byClock = widget.accountRepository.remaining(account);
+    final byTimer = _initialRemaining - _activeTime.elapsed;
+    final left = byClock < byTimer ? byClock : byTimer;
+    if (left <= Duration.zero) {
+      unawaited(_expireSession());
+      return false;
+    }
+    _expiry?.cancel();
+    _expiry = Timer(left, _expireSession);
+    return true;
+  }
+
+  void _activate(LocalAccount account) {
+    _initialRemaining = widget.accountRepository.remaining(account);
+    _activeTime
+      ..reset()
+      ..start();
+    if (!_scheduleExpiry(account)) return;
+    setState(() {
+      _account = account;
+      _expired = false;
+      _chooseLanguage = false;
+      _showOnboarding = false;
+      _showAuthWelcome = false;
+    });
+  }
+
+  Future<void> _expireSession() => _endSession(expired: true);
+  Future<void> _signOut() => _endSession(expired: false);
+
+  Future<void> _endSession({required bool expired}) async {
+    if (!mounted || _closing) return;
+    _closing = true;
+    _expiry?.cancel();
+    _activeTime.stop();
+    // Hủy cả các route con và hộp thoại trước khi chờ I/O.
+    setState(() {
+      _navigator = GlobalKey<NavigatorState>();
+      _account = null;
+      _expired = expired;
+      _closeFailed = false;
+      _restoring = true;
+    });
+    try {
+      await Future.wait([
+        widget.accountRepository.signOut(),
+        widget.openWorkspace(null),
+      ]);
+    } catch (_) {
+      if (mounted) setState(() => _closeFailed = true);
+    } finally {
+      _closing = false;
+      if (mounted) setState(() => _restoring = false);
+    }
   }
 
   // Khôi phục phiên trước khi chọn màn hình đầu tiên.
@@ -116,7 +217,8 @@ class _BreathCareAppState extends State<BreathCareApp> {
       _restoreFailed = false;
     });
     try {
-      final account = await widget.accountRepository.restoreSession();
+      final session = await widget.accountRepository.readSession();
+      final account = session.account;
       final textSize = await _restoreTextSize();
       final language = await _restoreLanguage();
       // Đồng bộ Android độc lập để không chặn khôi phục phiên đăng nhập.
@@ -131,7 +233,7 @@ class _BreathCareAppState extends State<BreathCareApp> {
       }
       if (mounted) {
         setState(() {
-          _account = account;
+          _expired = session.expired;
           _textSize = textSize;
           _language = language ?? AppLanguage.system;
           _chooseLanguage =
@@ -139,11 +241,12 @@ class _BreathCareAppState extends State<BreathCareApp> {
           _showOnboarding = account == null && onboardingStatus == null;
           _showAuthWelcome = account == null && onboardingStatus == 'auth';
         });
+        if (account != null) _activate(account);
       }
     } catch (_) {
       if (mounted) setState(() => _restoreFailed = true);
     } finally {
-      if (mounted) setState(() => _restoring = false);
+      if (mounted && !_closing) setState(() => _restoring = false);
     }
   }
 
@@ -184,21 +287,35 @@ class _BreathCareAppState extends State<BreathCareApp> {
 
   // Mở dữ liệu của tài khoản mới trước khi rời màn hình chào.
   Future<void> _register(BuildContext context) async {
+    var switchToSignIn = false;
     final account = await Navigator.of(context).push<LocalAccount>(
       MaterialPageRoute(
-        builder: (_) =>
-            BreathCareRegistrationScreen(repository: widget.accountRepository),
+        builder: (_) => BreathCareRegistrationScreen(
+          repository: widget.accountRepository,
+          onSignIn: () => switchToSignIn = true,
+        ),
       ),
     );
-    if (!mounted || account == null) return;
+    if (!context.mounted) return;
+    if (switchToSignIn) {
+      if (await _signIn(context)) await _leaveAuthWelcome();
+      return;
+    }
+    if (account == null) return;
+    await _openSignedInAccount(account);
+    await _leaveAuthWelcome();
+  }
+
+  Future<bool> _openSignedInAccount(LocalAccount account) async {
     try {
       await widget.openWorkspace(account);
       await widget.accountRepository.completeProfileSetup(account);
-      if (!mounted) return;
-      setState(() => _account = account);
-      await _leaveAuthWelcome();
+      if (!mounted) return false;
+      _activate(account);
+      return _account == account;
     } catch (_) {
       if (mounted) setState(() => _restoreFailed = true);
+      return false;
     }
   }
 
@@ -259,44 +376,15 @@ class _BreathCareAppState extends State<BreathCareApp> {
         builder: (routeContext) => BreathCareSignInScreen(
           repository: widget.accountRepository,
           onAuthenticated: (account) async {
-            try {
-              await widget.openWorkspace(account);
-              await widget.accountRepository.completeProfileSetup(account);
-            } catch (_) {
-              if (mounted) {
-                setState(() {
-                  _account = null;
-                  _restoreFailed = true;
-                });
-              }
-              if (routeContext.mounted) Navigator.of(routeContext).pop();
-              return;
+            final opened = await _openSignedInAccount(account);
+            if (routeContext.mounted) {
+              Navigator.of(routeContext).pop(opened ? account : null);
             }
-            if (routeContext.mounted) Navigator.of(routeContext).pop(account);
           },
         ),
       ),
     );
-    if (!mounted || account == null) return false;
-    setState(() => _account = account);
-    return true;
-  }
-
-  // Đóng phiên và ngắt lịch nhắc của tài khoản vừa đăng xuất.
-  Future<void> _signOut() async {
-    await widget.accountRepository.signOut();
-    try {
-      await widget.openWorkspace(null);
-      if (mounted) setState(() => _account = null);
-    } catch (_) {
-      if (mounted) {
-        setState(() {
-          _account = null;
-          _restoreFailed = true;
-        });
-      }
-      rethrow;
-    }
+    return mounted && account != null && _account == account;
   }
 
   @override
@@ -305,6 +393,7 @@ class _BreathCareAppState extends State<BreathCareApp> {
       value: _language,
       onChanged: _changeLanguage,
       child: MaterialApp(
+        navigatorKey: _navigator,
         locale: _language.locale,
         supportedLocales: AppLanguage.supportedLocales,
         localeListResolutionCallback: resolveLanguage,
@@ -334,8 +423,23 @@ class _BreathCareAppState extends State<BreathCareApp> {
     if (_restoring) {
       return const BreathCareSplashScreen();
     }
+    if (_closeFailed) {
+      return BreathCareSplashScreen(
+        onRetry: () => _endSession(expired: _expired),
+      );
+    }
     if (_restoreFailed) {
       return BreathCareSplashScreen(onRetry: _restoreSession);
+    }
+    if (_expired) {
+      return BreathCareSignInScreen(
+        repository: widget.accountRepository,
+        sessionExpired: true,
+        onAuthenticated: (account) async {
+          await _openSignedInAccount(account);
+          await _saveOnboardingStatus();
+        },
+      );
     }
     if (_chooseLanguage) return const LanguageWelcome();
     if (_showOnboarding) {
