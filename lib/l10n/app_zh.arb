@@ -1,5 +1,9 @@
 {
   "@@locale": "zh",
+  "tongueExpertLightYellow": "淡黄色",
+  "tongueExpertHeading": "TonguExpert · 参考估计",
+  "tongueExpertCoverage": "舌苔覆盖率",
+  "tongueExpertNote": "该实验模型估计整个舌面的舌苔。结果可能与分区测量值不同，不影响风险评分。",
   "welcomeScreensOpeningBreathCare": "正在打开 BreathCare",
   "welcomeScreensCouldNotOpenAccountData": "无法读取账户数据。",
   "welcomeScreensStartWithATonguePhoto": "先拍一张舌头照片",

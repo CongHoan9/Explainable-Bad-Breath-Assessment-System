@@ -1,5 +1,9 @@
 {
   "@@locale": "vi",
+  "tongueExpertLightYellow": "Vàng nhạt",
+  "tongueExpertHeading": "TonguExpert · Ước tính tham khảo",
+  "tongueExpertCoverage": "Độ phủ rêu",
+  "tongueExpertNote": "Mô hình thử nghiệm ước tính trên toàn lưỡi. Kết quả có thể khác phép đo theo vùng và không ảnh hưởng đến điểm nguy cơ.",
   "welcomeScreensOpeningBreathCare": "Đang mở BreathCare",
   "welcomeScreensCouldNotOpenAccountData": "Không thể mở dữ liệu tài khoản.",
   "welcomeScreensStartWithATonguePhoto": "Bắt đầu bằng ảnh lưỡi",

@@ -205,6 +205,7 @@ class TonguePortrait {
       isExperimentalModel: input.isExperimentalModel,
       timingsMs: input.timingsMs,
       coatingColorEstimate: input.coatingColorEstimate,
+      tongueExpert: input.tongueExpert,
     );
   }
 

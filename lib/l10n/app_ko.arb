@@ -1,5 +1,9 @@
 {
   "@@locale": "ko",
+  "tongueExpertLightYellow": "연한 노란색",
+  "tongueExpertHeading": "TonguExpert · 참고용 추정치",
+  "tongueExpertCoverage": "설태 피복률",
+  "tongueExpertNote": "이 실험 모델은 혀 전체의 설태를 추정합니다. 부위별 측정값과 다를 수 있으며 위험 점수에 영향을 주지 않습니다.",
   "welcomeScreensOpeningBreathCare": "BreathCare 실행 중",
   "welcomeScreensCouldNotOpenAccountData": "계정 정보를 열 수 없습니다.",
   "welcomeScreensStartWithATonguePhoto": "혀 사진부터 시작하세요",

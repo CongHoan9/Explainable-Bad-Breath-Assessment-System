@@ -1106,6 +1106,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       'confidence': value.confidenceScore,
       'experimental': value.isExperimentalModel,
       'coatingColorEstimate': value.coatingColorEstimate?.toJson(),
+      if (value.tongueExpert != null) 'tongueExpert': value.tongueExpert!.toJson(),
     };
   }
 
@@ -1159,6 +1160,7 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       coatingColorEstimate: TongueCoatingColor.fromJson(
         value['coatingColorEstimate'],
       ),
+      tongueExpert: TonguExpertEstimate.fromJson(value['tongueExpert']),
     );
   }
 

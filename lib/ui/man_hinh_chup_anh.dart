@@ -105,8 +105,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
   int _cameraRequest = 0;
   int _photoRequest = 0;
   final _scanClock = Stopwatch()..start();
-  final _scanGate = LiveTongueGate();
-  Duration _nextScan = Duration.zero;
+  var _scanGate = LiveTongueGate();
   bool _scanning = false;
   int _scanEpoch = 0;
   bool _autoCapture = true;
@@ -179,7 +178,6 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     _liveStatus = LiveTongueStatus.searching;
     _signal = CameraGuideSignal.ready;
     _firstScan = null;
-    _nextScan = Duration.zero;
   }
 
   void _openCamera() {
@@ -220,6 +218,9 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
               ? ImageFormatGroup.bgra8888
               : ImageFormatGroup.yuv420,
         );
+        if (candidate.supportsImageStreaming()) {
+          unawaited(TonguePipelineRepository.prepareLiveScan());
+        }
         await candidate.initialize();
         if (candidate.supportsImageStreaming()) {
           await candidate.lockCaptureOrientation(DeviceOrientation.portraitUp);
@@ -246,6 +247,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         }
         if (!mounted || request != _cameraRequest) return;
         setState(() {
+          _scanGate = LiveTongueGate();
           _cameraController = candidate;
           _isFrontCamera = camera.lensDirection == CameraLensDirection.front;
           _cameraUnavailable = false;
@@ -332,16 +334,20 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         !_liveUnavailable;
     final now = _scanClock.elapsed;
     if (now < _retryAfter) return;
-    if (!isCurrent() || _scanning || now < _nextScan || _viewport.isEmpty) {
+    if (!isCurrent() || _scanning || _viewport.isEmpty) {
       return;
     }
+    // Luôn nhận khung mới nhất sau khi xử lý xong, không xếp hàng ảnh cũ.
     _scanning = true;
-    _nextScan = now + const Duration(milliseconds: 220);
     final viewport = _viewport;
     try {
       final android = defaultTargetPlatform == TargetPlatform.android;
       final rotation = android ? camera.description.sensorOrientation : 0;
-      final image = decodeLiveTongueFrame(frame, rotation: rotation);
+      final image = decodeLiveTongueFrame(
+        frame,
+        rotation: rotation,
+        mode: _scanGate.mode,
+      );
       final imageSize = Size(image.width.toDouble(), image.height.toDouble());
       final mirror =
           android &&
@@ -349,29 +355,40 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
       Rect project(Detection result) =>
           liveTongueBox(result, imageSize, viewport, mirror: mirror);
       final guide = liveTongueGuide(viewport);
-      final detection = await TonguePipelineRepository.detectLiveTongue(
-        image,
-        preferred: (candidate) => _scanGate.fitsGuide(
-          project(candidate),
-          guide,
-          candidate.confidence,
-        ),
-      );
+      // Trong 50 ms, dùng U-Net trên ảnh mới để xác nhận vị trí YOLO trước đó.
+      // Khi hai vùng không khớp, tìm lại lưỡi trên chính ảnh mới.
+      final reference = _scanGate.takeReference(now, imageSize, viewport);
+      Detection? verifiedSurface;
+      if (reference != null) {
+        final surface = await TonguePipelineRepository.confirmLiveTongue(
+          image,
+          reference,
+        );
+        if (!isCurrent()) return;
+        if (surface != null && _scanGate.matchesAnchor(project(surface))) {
+          verifiedSurface = surface;
+        }
+      }
+      final detection =
+          verifiedSurface ??
+          await TonguePipelineRepository.detectLiveTongue(
+            image,
+            preferred: (candidate) => _scanGate.fitsGuide(
+              project(candidate),
+              guide,
+              candidate.confidence,
+            ),
+          );
       if (!isCurrent()) return;
       if (_viewport != viewport) {
         setState(_resetScan);
         return;
       }
+      final detectionTime = _scanClock.elapsed - now;
       final confidence = detection?.confidence ?? 0;
       var box = detection == null ? null : project(detection);
       var status = _scanGate.check(box, guide, confidence, now);
-      if (status == LiveTongueStatus.searching) {
-        box = null;
-        // Kiểm tra lại sớm khi vừa mất tín hiệu trong lúc giữ yên.
-        if (_scanGate.recovering) {
-          _nextScan = now + const Duration(milliseconds: 120);
-        }
-      }
+      if (status == LiveTongueStatus.searching) box = null;
       if (detection != null &&
           (status == LiveTongueStatus.steady ||
               status == LiveTongueStatus.capture)) {
@@ -380,12 +397,11 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
           status = issue;
           _scanGate.reset();
         } else if (status == LiveTongueStatus.steady) {
-          _nextScan = _scanGate.nextStableScan;
+          _scanGate.rememberDetection(detection, imageSize, viewport);
         }
         if (now >= _focusAfter &&
             camera.value.focusPointSupported &&
-            (issue == LiveTongueStatus.blurry ||
-                _scanGate.progress == 0 && issue == null)) {
+            issue == LiveTongueStatus.blurry) {
           _focusAfter = now + const Duration(seconds: 2);
           final center = box!.center;
           try {
@@ -402,10 +418,9 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         }
       }
       if (status == LiveTongueStatus.capture && detection != null) {
-        final surface = await TonguePipelineRepository.confirmLiveTongue(
-          image,
-          detection,
-        );
+        final surface =
+            verifiedSurface ??
+            await TonguePipelineRepository.confirmLiveTongue(image, detection);
         if (!isCurrent()) return;
         if (_viewport != viewport ||
             _scanClock.elapsed - now > LiveTongueGate.maxSampleGap) {
@@ -414,7 +429,12 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         }
         box = surface == null ? null : project(surface);
         status = _scanGate.confirmSurface(box, guide, confidence);
+        if (status == LiveTongueStatus.capture) {
+          unawaited(_captureAutomatically(camera, _scanGate.firstFrame!));
+          return;
+        }
       }
+      _scanGate.recordDetectionTime(detectionTime);
       final signal = CameraGuideSignal.fromScan(
         status,
         hasCandidate: detection != null,
@@ -432,9 +452,6 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
           _liveStatus = status;
           _photoIssue = null;
         });
-      }
-      if (status == LiveTongueStatus.capture) {
-        unawaited(_captureAutomatically(camera));
       }
     } catch (error) {
       if (!isCurrent()) return;
@@ -514,12 +531,27 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
   }
 
   // Chỉ gọi khi khung hình đã vượt qua kiểm tra chất lượng và độ ổn định.
-  Future<void> _captureAutomatically(CameraController camera) =>
-      _runPhoto(() async {
-        if (camera.value.isStreamingImages) await camera.stopImageStream();
-        if (!mounted || !identical(camera, _cameraController)) return null;
-        return camera.takePicture();
-      }, gallery: false);
+  Future<void> _captureAutomatically(
+    CameraController camera,
+    Duration firstFrame,
+  ) => _runPhoto(() async {
+    // CameraX cho phép chụp khi đang quét. _isTakingPhoto chặn các khung tiếp.
+    if (defaultTargetPlatform != TargetPlatform.android &&
+        camera.value.isStreamingImages) {
+      await camera.stopImageStream();
+    }
+    if (!mounted || !identical(camera, _cameraController)) return null;
+    final requested = _scanClock.elapsed;
+    final photo = camera.takePicture();
+    if (kDebugMode) {
+      debugPrint(
+        'Auto capture: first valid frame to request '
+        '${(requested - firstFrame).inMicroseconds / 1000} ms '
+        '(target ${LiveTongueGate.captureTarget.inMilliseconds} ms)',
+      );
+    }
+    return photo;
+  }, gallery: false);
 
   Future<void> _pickImageFromGallery() =>
       _runPhoto(widget.pickPhoto, gallery: true);

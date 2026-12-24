@@ -1,5 +1,9 @@
 {
   "@@locale": "en",
+  "tongueExpertLightYellow": "Light yellow",
+  "tongueExpertHeading": "TonguExpert · Reference estimate",
+  "tongueExpertCoverage": "Coating coverage",
+  "tongueExpertNote": "This experimental model estimates coating across the whole tongue. Results may differ from regional measurements and do not affect your risk score.",
   "welcomeScreensOpeningBreathCare": "Opening BreathCare",
   "welcomeScreensCouldNotOpenAccountData": "Could not open account data.",
   "welcomeScreensStartWithATonguePhoto": "Start with a tongue photo",

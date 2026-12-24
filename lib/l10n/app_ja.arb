@@ -1,5 +1,9 @@
 {
   "@@locale": "ja",
+  "tongueExpertLightYellow": "淡い黄色",
+  "tongueExpertHeading": "TonguExpert · 参考推定値",
+  "tongueExpertCoverage": "舌苔の被覆率",
+  "tongueExpertNote": "試験モデルによる舌全体の推定です。部位別の測定値と異なる場合があります。リスクスコアには影響しません。",
   "welcomeScreensOpeningBreathCare": "BreathCare を起動中",
   "welcomeScreensCouldNotOpenAccountData": "アカウント情報を開けませんでした。",
   "welcomeScreensStartWithATonguePhoto": "まずは舌の撮影から",

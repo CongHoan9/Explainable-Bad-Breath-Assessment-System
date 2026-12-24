@@ -196,6 +196,68 @@ void main() {
     colors: ['white', 'yellow'],
     scores: {'white': .9, 'yellow': .8},
   );
+  const expert = TonguExpertEstimate(47.25, 'light_yellow');
+
+  test(
+    'TonguExpert reads both outputs, masks background and closes the session',
+    () async {
+      final runner = _ExpertRunner();
+      final mask = masks(2);
+      mask.labels[0] = 0;
+      mask.labels[31] = 1;
+      final result = await TonguExpertModel.estimate(
+        image,
+        mask,
+        loadModel: () async => runner,
+      );
+      expect(result?.coverage, expert.coverage);
+      expect(result?.color, expert.color);
+      expect(runner.closed, isTrue);
+      expect(TonguExpertModel.decode(output([25, .8, .1, .1]))?.color, 'white');
+      expect(
+        TonguExpertModel.decode(output([25, .1, .1, .8]))?.color,
+        'yellow',
+      );
+    },
+  );
+
+  test(
+    'Invalid, missing and unsupported results leave TonguExpert empty',
+    () async {
+      for (final values in <List<double>>[
+        [45],
+        [101, .8, .1, .1],
+        [45, .1, double.nan, .9],
+        [45, .1, .2, .3],
+      ]) {
+        expect(TonguExpertModel.decode(output(values)), isNull);
+      }
+      expect(
+        TonguExpertEstimate.fromJson({'coverage': -1, 'color': 'yellow'}),
+        isNull,
+      );
+      expect(
+        TonguExpertEstimate.fromJson({'coverage': 35, 'color': 'grey'}),
+        isNull,
+      );
+      expect(
+        await TonguExpertModel.estimate(
+          image,
+          masks(1),
+          loadModel: () async => fail('No coating pixels'),
+        ),
+        isNull,
+      );
+      expect(
+        await TonguExpertModel.estimate(
+          image,
+          masks(2),
+          loadModel: () async => throw PlatformException(code: 'missing'),
+        ),
+        isNull,
+      );
+    },
+  );
 
   test(
     'Color survives history serialization and leaves risk scores unchanged',
@@ -210,6 +272,7 @@ void main() {
         tongue: const TongueSegmentationModelOutput(
           posteriorCoveragePercent: 50,
           coatingColorEstimate: color,
+          tongueExpert: expert,
         ),
         answers: {},
       );
@@ -227,6 +290,11 @@ void main() {
         restored.tongueSegmentation!.coatingColorEstimate!.scores,
         color.scores,
       );
+      expect(
+        restored.tongueSegmentation!.tongueExpert?.toJson(),
+        expert.toJson(),
+      );
+      expect(restored.tongueSegmentation!.posteriorCoveragePercent, 50);
     },
   );
 
@@ -273,6 +341,7 @@ void main() {
       final assessed = WeightedAssessment.evaluate(
         tongue: const TongueSegmentationModelOutput(
           coatingColorEstimate: color,
+          tongueExpert: expert,
         ),
         answers: {},
       );
@@ -296,9 +365,29 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Màu rêu lưỡi (ước tính)'), findsOneWidget);
       expect(find.text('Trắng, Vàng'), findsOneWidget);
+      expect(find.text('Vàng nhạt · Độ phủ rêu 47.3%'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );
+}
+
+class _ExpertRunner extends TensorRunner {
+  bool closed = false;
+
+  @override
+  Future<TensorData> run(Float32List values, Int32List shape) async {
+    const plane = 192 * 192;
+    expect(shape, [1, 3, 192, 192]);
+    expect(values.length, plane * 3);
+    expect(values.first, 0);
+    expect(values[191], closeTo(176 / 255, 1e-6));
+    expect(values[plane + 191], closeTo(96 / 255, 1e-6));
+    expect(values[2 * plane + 191], closeTo(96 / 255, 1e-6));
+    return output([47.25, .1, .8, .1]);
+  }
+
+  @override
+  void close() => closed = true;
 }
 
 class _ColorRunner extends TensorRunner {

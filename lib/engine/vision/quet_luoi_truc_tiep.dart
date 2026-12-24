@@ -7,9 +7,23 @@ import 'package:camera/camera.dart';
 import 'bo_chuyen_doi_mo_hinh_luoi.dart';
 import 'kieu_du_lieu_thi_giac.dart';
 
+enum LiveScanMode {
+  standard(384, .80),
+  // Khớp cạnh dài với đầu vào YOLO để tránh thu nhỏ ảnh lần nữa.
+  lightweight(320, .70);
+
+  const LiveScanMode(this.maxSide, this.minimumConfidence);
+  final int maxSide;
+  final double minimumConfidence;
+}
+
 /// Lấy mẫu khung hình camera và xoay theo hướng cảm biến.
 /// Ảnh JPEG dùng hệ tọa độ riêng của ảnh.
-RgbImage decodeLiveTongueFrame(CameraImage frame, {required int rotation}) {
+RgbImage decodeLiveTongueFrame(
+  CameraImage frame, {
+  required int rotation,
+  LiveScanMode mode = LiveScanMode.standard,
+}) {
   final format = frame.format.group;
   final bgra = format == ImageFormatGroup.bgra8888 && frame.planes.length == 1;
   final yuv = format == ImageFormatGroup.yuv420 && frame.planes.length == 3;
@@ -20,7 +34,10 @@ RgbImage decodeLiveTongueFrame(CameraImage frame, {required int rotation}) {
   final sourceHeight = frame.height;
   final orientedWidth = turns.isOdd ? sourceHeight : sourceWidth;
   final orientedHeight = turns.isOdd ? sourceWidth : sourceHeight;
-  final scale = math.min(1.0, 384 / math.max(orientedWidth, orientedHeight));
+  final scale = math.min(
+    1.0,
+    mode.maxSide / math.max(orientedWidth, orientedHeight),
+  );
   final width = math.max(1, (orientedWidth * scale).round());
   final height = math.max(1, (orientedHeight * scale).round());
   final pixels = Int32List(width * height);
@@ -142,45 +159,66 @@ LiveTongueStatus? livePhotoIssue(RgbImage frame, PixelBox box) {
   return null;
 }
 
-/// Cho tự chụp khi khung lưỡi ổn định ít nhất 500 ms qua ít nhất 4 mẫu.
+/// Xác nhận ngay ở khung ổn định thứ hai, không chờ đủ 50 ms.
 class LiveTongueGate {
-  static const minimumConfidence = .80;
   static const _trackingConfidence = .65;
   static const _maxRecoveryGap = Duration(milliseconds: 500);
   static const _minimumOverlap = .76;
   static const _centerTolerance = .15;
-  static const holdDuration = Duration(milliseconds: 500);
-  static const _minimumSamples = 4;
+  static const captureTarget = Duration(milliseconds: 50);
   static const maxSampleGap = Duration(milliseconds: 950);
+  static const _slowScanLimit = 3;
+  int _slowScans = 0;
+  LiveScanMode get mode => _slowScans >= _slowScanLimit
+      ? LiveScanMode.lightweight
+      : LiveScanMode.standard;
+
+  // Đổi từ khung tiếp theo nếu riêng bước phát hiện đã vượt mục tiêu.
+  // Giữ chế độ nhẹ đến khi đóng camera, kể cả khi phải căn lại lưỡi.
+  void recordDetectionTime(Duration elapsed) {
+    if (mode == LiveScanMode.lightweight) return;
+    _slowScans = elapsed > captureTarget ? _slowScans + 1 : 0;
+  }
+
   Rect? _anchor;
-  Duration? _since;
-  Duration? _last;
-  int _samples = 0;
+  Duration? _firstFrame;
+  Duration? get firstFrame => _firstFrame;
+  ({Detection detection, Size image, Size viewport})? _reference;
+  bool _stable = false;
   bool _recovering = false;
   bool get recovering => _recovering;
 
-  double get progress => _since == null
-      ? 0.0
-      : math
-            .min(
-              (_last! - _since!).inMicroseconds / holdDuration.inMicroseconds,
-              (_samples - 1) / (_minimumSamples - 1),
-            )
-            .clamp(0.0, 1.0);
+  double get progress => _stable ? 1 : (_anchor == null ? 0 : .5);
 
-  // Chia thời gian còn lại cho các mẫu cần kiểm tra, kể cả khi camera trả khung trễ.
-  Duration get nextStableScan {
-    final remaining = _since! + holdDuration - _last!;
-    if (remaining <= Duration.zero) return _last!;
-    return _last! + remaining ~/ math.max(1, _minimumSamples - _samples);
+  // Chỉ dùng khung YOLO đã qua kiểm tra độ nét và ánh sáng một lần.
+  void rememberDetection(Detection detection, Size image, Size viewport) {
+    _reference = (detection: detection, image: image, viewport: viewport);
   }
 
+  Detection? takeReference(Duration now, Size image, Size viewport) {
+    final reference = _reference;
+    _reference = null;
+    final start = _firstFrame;
+    if (reference == null ||
+        start == null ||
+        now <= start ||
+        now - start > captureTarget ||
+        image != reference.image ||
+        viewport != reference.viewport) {
+      return null;
+    }
+    return reference.detection;
+  }
+
+  bool matchesAnchor(Rect box) =>
+      _anchor != null && _iou(_anchor!, box) >= _minimumOverlap;
+
   void reset() {
+    _reference = null;
     _recovering = false;
     _anchor = null;
-    _since = null;
-    _last = null;
-    _samples = 0;
+    _firstFrame = null;
+    _stable = false;
   }
 
   LiveTongueStatus check(
@@ -190,14 +228,15 @@ class LiveTongueGate {
     Duration time,
   ) {
     final anchor = _anchor;
-    final gap = _last == null ? null : time - _last!;
+    final gap = _firstFrame == null ? null : time - _firstFrame!;
     // Bỏ qua một mẫu yếu ở cùng vị trí, không cộng mẫu này vào tiến độ.
     if (!_recovering &&
         anchor != null &&
         gap != null &&
+        gap > Duration.zero &&
         gap <= _maxRecoveryGap &&
         confidence >= _trackingConfidence &&
-        confidence < minimumConfidence &&
+        confidence < mode.minimumConfidence &&
         box != null &&
         _geometryIssue(box, guide) == null &&
         _iou(anchor, box) >= _minimumOverlap) {
@@ -212,23 +251,22 @@ class LiveTongueGate {
     final detectedBox = box!;
 
     final stale =
-        gap == null || gap > (_recovering ? _maxRecoveryGap : maxSampleGap);
+        gap == null ||
+        gap <= Duration.zero ||
+        gap > (_recovering ? _maxRecoveryGap : maxSampleGap);
     _recovering = false;
-    if (!stale &&
-        anchor != null &&
-        _iou(anchor, detectedBox) < _minimumOverlap) {
+    if (!stale && anchor != null && !matchesAnchor(detectedBox)) {
       // Mẫu đang di chuyển chưa qua kiểm tra độ nét, không dùng làm mẫu đầu.
       reset();
       return LiveTongueStatus.moving;
     }
-    if (anchor == null || stale) {
+    _stable = anchor != null && !stale;
+    if (!_stable) {
       _anchor = detectedBox;
-      _since = time;
-      _samples = 0;
+      _firstFrame = time;
+      return LiveTongueStatus.steady;
     }
-    _last = time;
-    _samples++;
-    return progress >= 1 ? LiveTongueStatus.capture : LiveTongueStatus.steady;
+    return LiveTongueStatus.capture;
   }
 
   LiveTongueStatus confirmSurface(Rect? box, Rect guide, double confidence) {
@@ -242,7 +280,9 @@ class LiveTongueGate {
       _framingIssue(box, guide, confidence) == null;
 
   LiveTongueStatus? _framingIssue(Rect? box, Rect guide, double confidence) {
-    if (box == null || !confidence.isFinite || confidence < minimumConfidence) {
+    if (box == null ||
+        !confidence.isFinite ||
+        confidence < mode.minimumConfidence) {
       return LiveTongueStatus.searching;
     }
     return _geometryIssue(box, guide);

@@ -281,6 +281,7 @@ class TongueSegmentationModelOutput {
   final bool isExperimentalModel;
   final Map<String, double> timingsMs;
   final TongueCoatingColor? coatingColorEstimate;
+  final TonguExpertEstimate? tongueExpert;
 
   const TongueSegmentationModelOutput({
     this.contourPoints = const <NormalizedPoint>[],
@@ -298,6 +299,7 @@ class TongueSegmentationModelOutput {
     this.isExperimentalModel = false,
     this.timingsMs = const <String, double>{},
     this.coatingColorEstimate,
+    this.tongueExpert,
   });
 }
 

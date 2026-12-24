@@ -16,6 +16,91 @@ void main() {
     LiveTongueStatus scan(int ms, {double score = .92, Rect box = tongue}) =>
         gate.check(box, guide, score, Duration(milliseconds: ms));
 
+    void slowScans(int count) {
+      for (var i = 0; i < count; i++) {
+        gate.recordDetectionTime(const Duration(milliseconds: 200));
+      }
+    }
+
+    test('Only sustained delays switch the current camera to 320 px', () {
+      gate.recordDetectionTime(const Duration(seconds: 1));
+      gate.recordDetectionTime(const Duration(milliseconds: 50));
+      slowScans(2);
+      expect(gate.mode.maxSide, 384);
+      expect(gate.fitsGuide(tongue, guide, .79), isFalse);
+      slowScans(1);
+      expect(gate.mode.maxSide, 320);
+      gate.reset();
+      gate.recordDetectionTime(const Duration(milliseconds: 80));
+      expect(gate.mode, LiveScanMode.lightweight);
+      expect(LiveTongueGate().mode, LiveScanMode.standard);
+    });
+
+    test('Lightweight scans need two stable samples and a surface', () {
+      slowScans(3);
+      expect(gate.fitsGuide(tongue, guide, .70), isTrue);
+      expect(scan(0, score: .70), LiveTongueStatus.steady);
+      expect(scan(33, score: .70), LiveTongueStatus.capture);
+      expect(gate.confirmSurface(tongue, guide, .70), LiveTongueStatus.capture);
+      expect(gate.confirmSurface(null, guide, .70), LiveTongueStatus.searching);
+      expect(gate.progress, 0);
+      const clipped = Rect.fromLTWH(3, 45, 150, 160);
+      expect(gate.confirmSurface(clipped, guide, .73), LiveTongueStatus.align);
+    });
+
+    test('Only the next matching frame within 50 ms can reuse YOLO', () {
+      const image = Size(240, 320);
+      const viewport = Size(300, 600);
+      const detection = Detection(
+        box: PixelBox(left: 50, top: 45, right: 150, bottom: 205),
+        confidence: .95,
+      );
+      void prepare() {
+        gate.reset();
+        expect(scan(100), LiveTongueStatus.steady);
+        gate.rememberDetection(detection, image, viewport);
+      }
+
+      const deadline = Duration(milliseconds: 150);
+      prepare();
+      expect(gate.takeReference(deadline, image, viewport), same(detection));
+      expect(gate.takeReference(deadline, image, viewport), isNull);
+      expect(gate.matchesAnchor(tongue), isTrue);
+      expect(gate.matchesAnchor(tongue.shift(const Offset(20, 0))), isFalse);
+      for (final ms in [100, 151]) {
+        prepare();
+        expect(
+          gate.takeReference(Duration(milliseconds: ms), image, viewport),
+          isNull,
+        );
+      }
+      prepare();
+      expect(
+        gate.takeReference(deadline, const Size(288, 384), viewport),
+        isNull,
+      );
+      prepare();
+      expect(gate.takeReference(deadline, image, const Size(320, 640)), isNull);
+      prepare();
+      gate.reset();
+      expect(gate.takeReference(deadline, image, viewport), isNull);
+    });
+
+    test('A weak frame cannot start or finish a lightweight scan', () {
+      slowScans(3);
+      expect(scan(0, score: .69), LiveTongueStatus.searching);
+      expect(scan(200, score: .75), LiveTongueStatus.steady);
+      final before = gate.progress;
+      expect(scan(220, score: .69), LiveTongueStatus.searching);
+      expect(gate.recovering, isTrue);
+      expect(gate.progress, before);
+      expect(scan(240, score: .75), LiveTongueStatus.capture);
+      expect(
+        gate.confirmSurface(tongue, guide, .69),
+        LiveTongueStatus.searching,
+      );
+    });
+
     test('A slight offset is allowed only with a complete safe border', () {
       final offset = tongue.shift(const Offset(28, 32));
       expect(gate.fitsGuide(offset, guide, .9), isTrue);
@@ -33,13 +118,11 @@ void main() {
       'One weak match keeps progress but never counts as a valid sample',
       () {
         scan(0);
-        scan(170);
         final before = gate.progress;
-        expect(scan(330, score: .72), LiveTongueStatus.searching);
+        expect(scan(16, score: .72), LiveTongueStatus.searching);
         expect(gate.recovering, isTrue);
         expect(gate.progress, before);
-        expect(scan(500), LiveTongueStatus.steady);
-        expect(scan(550), LiveTongueStatus.capture);
+        expect(scan(33), LiveTongueStatus.capture);
         expect(
           gate.confirmSurface(tongue, guide, .79),
           LiveTongueStatus.searching,
@@ -51,10 +134,8 @@ void main() {
       expect(scan(0, score: .74), LiveTongueStatus.searching);
       expect(gate.recovering, isFalse);
       scan(100);
-      scan(280);
-      scan(460);
-      expect(scan(600, score: .79), LiveTongueStatus.searching);
-      expect(scan(720, score: .79), LiveTongueStatus.searching);
+      expect(scan(125, score: .79), LiveTongueStatus.searching);
+      expect(scan(150, score: .79), LiveTongueStatus.searching);
       expect(gate.progress, 0);
       expect(scan(840), LiveTongueStatus.steady);
     });
@@ -67,17 +148,14 @@ void main() {
       ]) {
         gate.reset();
         scan(0);
-        scan(160);
-        scan(320);
-        scan(500, score: score, box: box);
+        scan(33, score: score, box: box);
         expect(gate.progress, 0);
       }
       scan(600);
-      scan(760);
-      scan(920);
-      scan(1100, score: .72);
+      scan(640, score: .72);
       expect(scan(1421), LiveTongueStatus.steady);
-      expect(gate.progress, 0);
+      expect(gate.firstFrame, const Duration(milliseconds: 1421));
+      expect(gate.progress, .5);
     });
 
     test('Movement does not count as the first sharp sample', () {
@@ -86,10 +164,8 @@ void main() {
         scan(170, box: tongue.shift(const Offset(20, 0))),
         LiveTongueStatus.moving,
       );
-      scan(340);
-      scan(510);
-      expect(scan(680), LiveTongueStatus.steady);
-      expect(scan(850), LiveTongueStatus.capture);
+      expect(scan(200), LiveTongueStatus.steady);
+      expect(scan(233), LiveTongueStatus.capture);
     });
   });
 
@@ -138,7 +214,7 @@ void main() {
     },
   );
 
-  test('Auto capture waits for four stable boxes and rejects short or clipped tongues', () {
+  test('Auto capture rejects short or clipped tongues before a fast pair', () {
     final gate = LiveTongueGate();
     const guide = Rect.fromLTWH(60, 90, 180, 240);
     const centered = Rect.fromLTWH(100, 134, 100, 152);
@@ -155,11 +231,9 @@ void main() {
       LiveTongueStatus.align,
     );
     expect(check(centered, 300), LiveTongueStatus.steady);
-    expect(check(centered, 525), LiveTongueStatus.steady);
-    expect(check(centered, 750), LiveTongueStatus.steady);
-    expect(gate.progress, closeTo(2 / 3, .001));
-    expect(check(centered, 799), LiveTongueStatus.steady);
-    expect(check(centered, 800), LiveTongueStatus.capture);
+    expect(gate.progress, .5);
+    expect(check(centered, 333), LiveTongueStatus.capture);
+    expect(gate.progress, 1);
     expect(check(null, 1180), LiveTongueStatus.searching);
     expect(check(centered, 1210), LiveTongueStatus.steady);
     expect(
@@ -169,24 +243,25 @@ void main() {
     expect(check(centered, 2400), LiveTongueStatus.steady);
   });
 
-  test('Stable scans target 500 ms even when a frame arrives late', () {
+  test('The 50 ms target never delays an earlier stable frame', () {
     final gate = LiveTongueGate();
     const guide = Rect.fromLTWH(60, 90, 180, 240);
     const box = Rect.fromLTWH(100, 134, 100, 152);
     LiveTongueStatus check(int ms) =>
         gate.check(box, guide, .92, Duration(milliseconds: ms));
-    expect(check(0), LiveTongueStatus.steady);
-    expect(gate.nextStableScan.inMicroseconds, 166666);
-    expect(check(200), LiveTongueStatus.steady);
-    expect(gate.nextStableScan.inMilliseconds, 350);
-    expect(check(350), LiveTongueStatus.steady);
-    expect(gate.nextStableScan.inMilliseconds, 500);
-    expect(check(500), LiveTongueStatus.capture);
+    expect(LiveTongueGate.captureTarget, const Duration(milliseconds: 50));
+    for (final gap in [16, 33, 50, 67, 200]) {
+      gate.reset();
+      expect(check(0), LiveTongueStatus.steady);
+      expect(check(0), LiveTongueStatus.steady);
+      expect(check(gap), LiveTongueStatus.capture);
+      expect(gate.firstFrame, Duration.zero);
+      expect(gate.confirmSurface(box, guide, .92), LiveTongueStatus.capture);
+    }
     gate.reset();
-    expect(check(600), LiveTongueStatus.steady);
-    expect(check(850), LiveTongueStatus.steady);
-    expect(check(1100), LiveTongueStatus.steady);
-    expect(check(1133), LiveTongueStatus.capture);
+    expect(check(0), LiveTongueStatus.steady);
+    expect(check(951), LiveTongueStatus.steady);
+    expect(gate.firstFrame, const Duration(milliseconds: 951));
   });
 
   test(
@@ -235,15 +310,7 @@ void main() {
       LiveTongueStatus.steady,
     );
     expect(
-      gate.check(detectorBox, guide, .92, const Duration(milliseconds: 225)),
-      LiveTongueStatus.steady,
-    );
-    expect(
-      gate.check(detectorBox, guide, .92, const Duration(milliseconds: 450)),
-      LiveTongueStatus.steady,
-    );
-    expect(
-      gate.check(detectorBox, guide, .92, const Duration(milliseconds: 830)),
+      gate.check(detectorBox, guide, .92, const Duration(milliseconds: 33)),
       LiveTongueStatus.capture,
     );
     expect(

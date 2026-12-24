@@ -503,11 +503,25 @@ class OnnxTonguePostCaptureEvaluator {
       ),
     );
     colorTimer.stop();
+    final expertTimer = Stopwatch()..start();
+    // Không ép rêu đen hoặc xám vào một trong ba sắc trắng và vàng.
+    final outsidePalette = coatingColor.status == CoatingColorStatus.estimated &&
+        coatingColor.colors.any((c) => c == 'black' || c == 'grey');
+    final expert = outsidePalette ? null : await TonguExpertModel.estimate(
+      confirmedSnapshot.image,
+      masks,
+      loadModel: () => MethodChannelOnnxTensorRunner.loadFromAsset(
+        assetPath: TonguExpertModel.assetPath,
+        inputSize: TonguExpertModel.inputSize,
+      ),
+    );
+    expertTimer.stop();
     final modelOutput = buildSegmentationOutput(
       analysis: analysis.copyWith(
         timingsMs: {
           ...analysis.timingsMs,
           'Coating color': colorTimer.elapsedMicroseconds / 1000,
+          if (expert != null) 'TonguExpert': expertTimer.elapsedMicroseconds / 1000,
         },
       ),
       masks: masks,
@@ -516,6 +530,7 @@ class OnnxTonguePostCaptureEvaluator {
       dividers: dividers,
       isExperimental: TonguePipelineRepository.isExperimentalBundle,
       coatingColorEstimate: coatingColor,
+      tongueExpert: expert,
     );
 
     final source = confirmedSnapshot.uiImage;
@@ -801,6 +816,7 @@ class OnnxTonguePostCaptureEvaluator {
     required RegionDividerGeometry dividers,
     required bool isExperimental,
     TongueCoatingColor? coatingColorEstimate,
+    TonguExpertEstimate? tongueExpert,
   }) {
     final regions = List<TongueRegionWTCI>.generate(partition.coverage.length, (
       idx,
@@ -860,6 +876,7 @@ class OnnxTonguePostCaptureEvaluator {
       isExperimentalModel: isExperimental,
       timingsMs: analysis.timingsMs,
       coatingColorEstimate: coatingColorEstimate,
+      tongueExpert: tongueExpert,
     );
   }
 

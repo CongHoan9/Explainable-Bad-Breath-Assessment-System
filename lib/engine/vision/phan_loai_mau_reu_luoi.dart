@@ -7,6 +7,67 @@ import 'package:flutter/services.dart';
 import '../../model/du_lieu_mau_reu_luoi.dart';
 import 'dau_vao_mau_reu_luoi.dart';
 import 'kieu_du_lieu_thi_giac.dart';
+import 'tien_xu_ly_anh_thi_giac.dart';
+
+class TonguExpertModel {
+  static const assetPath = 'assets/models/research/tonguexpert_coating_v1.onnx';
+  static const inputSize = 192;
+
+  static Future<TonguExpertEstimate?> estimate(
+    RgbImage image,
+    TongueMasks masks, {
+    required Future<TensorRunner> Function() loadModel,
+  }) async {
+    if (image.width != masks.width ||
+        image.height != masks.height ||
+        masks.labels.where((v) => v == 2).take(64).length < 64) {
+      return null;
+    }
+    TensorRunner? runner;
+    try {
+      // Giữ cả thân lưỡi và rêu. Mô hình đã chứa phép chuẩn hóa ImageNet.
+      final pixels = Int32List(image.pixels.length);
+      for (var i = 0; i < pixels.length; i++) {
+        if (masks.labels[i] != 0) pixels[i] = image.pixels[i];
+      }
+      final input = VisionPreprocessing.letterbox(
+        RgbImage(width: image.width, height: image.height, pixels: pixels),
+        inputSize,
+        imagenet: false,
+      );
+      runner = await loadModel();
+      return decode(await runner.run(
+        input.values,
+        Int32List.fromList([1, 3, inputSize, inputSize]),
+      ));
+    } on Exception {
+      return null;
+    } on StateError {
+      return null;
+    } finally {
+      runner?.close();
+    }
+  }
+
+  static TonguExpertEstimate? decode(TensorData result) {
+    final values = result.values;
+    if (result.shape.length != 2 ||
+        result.shape[0] != 1 ||
+        result.shape[1] != 4 ||
+        values.length != 4 ||
+        values.any((v) => !v.isFinite) ||
+        values.first < 0 || values.first > 100) {
+      return null;
+    }
+    final scores = values.sublist(1);
+    if (scores.any((s) => s < 0 || s > 1) ||
+        (scores.reduce((a, b) => a + b) - 1).abs() > .001) {
+      return null;
+    }
+    final best = scores.indexOf(scores.reduce(math.max));
+    return TonguExpertEstimate(values.first, TonguExpertEstimate.labels[best]);
+  }
+}
 
 class TongueCoatingColorModel {
   static const assetPath =

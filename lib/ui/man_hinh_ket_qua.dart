@@ -628,6 +628,29 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
                   ),
                   style: const TextStyle(fontSize: 12, height: 1.5),
                 ),
+                if (modelOutput?.tongueExpert case final expert?) ...[
+                  const Divider(height: 24),
+                  Text(
+                    context.tr('TonguExpert · Ước tính tham khảo'),
+                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    '${context.tr(expert.displayLabel)} · '
+                    '${context.tr('Độ phủ rêu')} ${expert.coverage.toStringAsFixed(1)}%',
+                    key: const ValueKey('tonguexpert-result'),
+                    style: const TextStyle(
+                      fontSize: 16,
+                      fontWeight: FontWeight.w600,
+                      color: BreathCareColors.primaryDark,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    context.tr('Mô hình thử nghiệm ước tính trên toàn lưỡi. Kết quả có thể khác phép đo theo vùng và không ảnh hưởng đến điểm nguy cơ.'),
+                    style: const TextStyle(fontSize: 12, height: 1.5),
+                  ),
+                ],
               ],
             ),
           ),

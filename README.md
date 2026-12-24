@@ -10,7 +10,7 @@ BreathCare dùng ảnh lưỡi và câu trả lời để tính điểm sàng l�
 |---|---|---|
 | Thay đổi nội dung, đáp án hoặc câu hỏi bị ẩn | [Bảng hỏi và trọng số](lib/data/bang_hoi_va_trong_so.dart) | `questions`, `followUpQuestions`, `visible` |
 | Đổi cách tính điểm hoặc lời khuyên | [Điểm từng nhóm](lib/data/bang_hoi_va_trong_so.dart) · [Tổng hợp kết quả](lib/engine/tinh_diem_va_tu_van.dart) | `points`, `initial`, `followUp` |
-| Đổi thời gian tự chụp | [Quét lưỡi trực tiếp](lib/engine/vision/quet_luoi_truc_tiep.dart) | `LiveTongueGate.holdDuration` và `_minimumSamples` |
+| Đổi thời gian tự chụp | [Quét lưỡi trực tiếp](lib/engine/vision/quet_luoi_truc_tiep.dart) | `LiveTongueGate.captureTarget` và `LiveScanMode` |
 | Sửa màu khung hoặc hướng dẫn chụp | [Camera](lib/ui/man_hinh_chup_anh.dart) · [Trạng thái nhận diện](lib/engine/vision/quet_luoi_truc_tiep.dart) | `CameraGuideSignal.fromScan`, `_captureMessage`, `LiveTongueStatus` |
 | Sửa điều kiện nhận hoặc yêu cầu chụp lại ảnh | [Đánh giá sau chụp](lib/engine/vision/danh_gia_anh_sau_chup_onnx.dart) | `OnnxTonguePostCaptureEvaluator` |
 | Đổi chu kỳ đánh giá | [Dữ liệu lịch sử](lib/data/history/du_lieu_lich_su.dart) | `QuestionnaireCycle.lengthDays` |
@@ -21,7 +21,7 @@ BreathCare dùng ảnh lưỡi và câu trả lời để tính điểm sàng l�
 ## Luồng xử lý
 
 1. [Khởi động](lib/main.dart) khôi phục phiên và cài đặt. [Điều hướng](lib/ui/dieu_huong_ung_dung.dart) quản lý màn hình và trạng thái của lượt đánh giá.
-2. [Camera](lib/ui/man_hinh_chup_anh.dart) tự chụp khi lưỡi nằm trọn trong khung, đạt yêu cầu chất lượng và ổn định ít nhất 0,5 giây qua tối thiểu 4 mẫu. Ứng dụng kiểm tra lại ảnh sau khi chụp. Nếu tự chụp không khả dụng, chọn **Thử lại** để mở lại camera hoặc **Tải ảnh lên** để chọn ảnh từ thư viện.
+2. [Camera](lib/ui/man_hinh_chup_anh.dart) tự chụp khi lưỡi nằm trọn trong khung, đạt yêu cầu chất lượng và ổn định qua hai khung hình. Ứng dụng kiểm tra lại ảnh sau khi chụp. Nếu tự chụp không khả dụng, chọn **Thử lại** để mở lại camera hoặc **Tải ảnh lên** để chọn ảnh từ thư viện.
 3. [Chu kỳ theo người](lib/data/history/du_lieu_lich_su.dart) quyết định dùng bảng đầu kỳ hay theo dõi. Trong chu kỳ 15 ngày, lượt đầu có 11–14 câu và lượt theo dõi có 10–12 câu tùy câu trả lời. [Màn hình bảng hỏi](lib/ui/man_hinh_bang_hoi.dart) xóa câu trả lời của mục vừa ẩn.
 4. [Bộ tính điểm](lib/engine/tinh_diem_va_tu_van.dart) tổng hợp tối đa 45 điểm trong miệng, 20 điểm ngoài miệng và 35 điểm ảnh cho lượt đầu. Lượt theo dõi so sánh diễn biến và không tạo tổng điểm mới.
 5. [Kho lịch sử](lib/data/history/kho_lich_su.dart) lưu kết quả theo người. [Màn hình kết quả](lib/ui/man_hinh_ket_qua.dart) hiển thị phân tích và mở [tư vấn](lib/ui/man_hinh_tu_van.dart).
@@ -32,8 +32,8 @@ BreathCare dùng ảnh lưỡi và câu trả lời để tính điểm sàng l�
 |---|---|
 | Khung giữ màu trắng, chuyển vàng hoặc đỏ | [Màn hình chụp](lib/ui/man_hinh_chup_anh.dart) dùng `CameraGuideSignal.fromScan` để chọn màu. Trắng là lúc mới vào, vàng khi chưa rõ, đỏ khi thiếu lưỡi hoặc ảnh có lỗi, xanh khi nhận diện đạt điều kiện. |
 | Lưỡi nằm trong khung nhưng vẫn báo lệch | [Bộ quét](lib/engine/vision/quet_luoi_truc_tiep.dart) dùng `_geometryIssue` để kiểm tra tâm lệch tối đa 15% theo mỗi trục và toàn bộ hộp bao nằm trong viền an toàn 5 pixel. |
-| Khung xanh nhưng chưa tự chụp | `LiveTongueGate.check` cần ít nhất 4 mẫu đạt từ 80% trong khoảng thời gian ít nhất 0,5 giây. `confirmSurface` kiểm tra lại vùng lưỡi trước khi chụp. |
-| Khung thoáng chuyển vàng rồi xanh | Khi đang theo dõi, bộ quét có thể bỏ qua một mẫu từ 65% đến dưới 80% nếu hộp vẫn đúng khung và chồng khớp với hộp mốc ít nhất 76%. Mẫu yếu không được tính. Mẫu đạt tiếp theo phải đến trong 0,5 giây kể từ mẫu đạt gần nhất. |
+| Khung xanh nhưng chưa tự chụp | `LiveTongueGate.check` kiểm tra độ ổn định qua hai khung hình. Ngưỡng nhận diện là 80% ở chế độ chuẩn và 70% ở chế độ nhẹ. Sau 3 lần phát hiện liên tiếp quá 50 ms, ứng dụng chuyển sang chế độ nhẹ. `confirmSurface` kiểm tra lại vùng lưỡi trước khi chụp. |
+| Khung thoáng chuyển vàng rồi xanh | Khi đang theo dõi, bộ quét có thể bỏ qua một mẫu từ 65% đến dưới ngưỡng của chế độ hiện tại nếu hộp vẫn đúng khung và chồng khớp với hộp mốc ít nhất 76%. Mẫu yếu không được tính. Mẫu đạt tiếp theo phải đến trong 0,5 giây kể từ mẫu đạt gần nhất. |
 | Ảnh chụp xong bị từ chối hoặc ảnh lỗi được nhận | Cả camera và thư viện đều đi qua `_runPhoto`. Xem [bộ đánh giá sau chụp](lib/engine/vision/danh_gia_anh_sau_chup_onnx.dart) rồi kiểm tra `_confirmPhoto` ở màn hình chụp. |
 | Ảnh đúng nhưng lớp phủ bị lệch | Đối chiếu `project` và `inverse` trong [căn chỉnh ảnh](lib/engine/vision/can_chinh_anh_luoi.dart) với `_photoRect` trong [lớp phủ](lib/ui/components/lop_phu_phan_tich_luoi.dart). |
 
@@ -255,6 +255,7 @@ Khi chỉnh bảng hỏi đang hiển thị, hãy sửa `WeightedQuestionnaire` 
 | `research/` | `mobilenet_iqa_auto.onnx` | Ước lượng chất lượng ảnh. |
 | `research/` | `mobile_unet.onnx` | Phân vùng trong luồng ONNX. |
 | `research/` | `tongue_coating_color_v1.onnx` | Phân loại màu rêu lưỡi. |
+| `research/` | `tonguexpert_coating_v1.onnx` | Ước lượng độ phủ và màu rêu trên toàn lưỡi để tham khảo. |
 | `litert/models/` | `iqa.tflite` | Đánh giá chất lượng ảnh với LiteRT. |
 | `litert/models/` | `tongue.tflite` | Nhận diện lưỡi trong bộ LiteRT. |
 | `litert/models/` | `encoder.tflite` | Mã hóa ảnh thành đặc trưng cho MobileSAM. |
@@ -264,9 +265,11 @@ Khi chỉnh bảng hỏi đang hiển thị, hãy sửa `WeightedQuestionnaire` 
 
 ## Huấn luyện và đánh giá tại máy
 
-Danh mục này mô tả thư mục `model new/` trên máy phát triển. Kho Git chỉ chứa mã ứng dụng và tài nguyên chạy ứng dụng. Đọc `hướng dẫn mô hình`, `hướng dẫn thuộc tính` và `notebooks/README.md` trước khi chạy. Các tệp sau phục vụ nhiều thử nghiệm. Để xác định mô hình thực sự có trong ứng dụng, đối chiếu với bảng đóng gói ở trên.
+[BreathCare_Training.ipynb](model%20new/notebooks/BreathCare_Training.ipynb) gộp 13 phần trong một notebook. Chọn số phần bằng `SELECTED`. Mặc định `RUN_TRAINING = False` để xem trước. Cần có các script, dữ liệu và checkpoint tương ứng trên máy.
 
-**Đọc kết quả detector v4** trong `training/detector_v4/KET_QUA.md`. Khi so sánh độ trễ, `benchmark_detector_latency.py` chỉ đo thời gian suy luận CPU sau khi làm nóng. Thời gian chờ ổn định 0,5 giây, lấy ảnh từ camera, kiểm tra sau chụp và hiển thị kết quả đều nằm ngoài phép đo đó.
+Bảng dưới liệt kê script cục bộ. Cột Notebook chỉ số phần trong tệp hợp nhất. Các tệp sau phục vụ nhiều thử nghiệm. Để xác định mô hình thực sự có trong ứng dụng, đối chiếu với bảng đóng gói ở trên.
+
+**Đọc kết quả detector v4** trong `training/detector_v4/KET_QUA.md`. Khi so sánh độ trễ, `benchmark_detector_latency.py` chỉ đo thời gian suy luận CPU sau khi làm nóng. Thời gian kiểm tra độ ổn định, lấy ảnh từ camera, kiểm tra sau chụp và hiển thị kết quả đều nằm ngoài phép đo đó.
 
 
 ### Nhận diện và kiểm tra ảnh
@@ -274,7 +277,7 @@ Danh mục này mô tả thư mục `model new/` trên máy phát triển. Kho G
 | Tệp | Chức năng | Notebook |
 |---|---|---|
 | `train_tongue_detector.py` | Tinh chỉnh YOLO với các ảnh lưỡi lệch tâm. | `notebooks/07_train_tongue_detector.ipynb` |
-| `finetune_detector_v4.py` | Tinh chỉnh ba lớp tích chập phân loại của YOLO11n. | — |
+| `finetune_detector_v4.py` | Tinh chỉnh ba lớp tích chập phân loại của YOLO11n. | 13 |
 | `verify_detector_v4.py` | Đối chiếu hộp phát hiện chưa chắc chắn với mặt nạ toàn lưỡi qua `overlap`. | — |
 | `benchmark_detector_latency.py` | Chạy xen kẽ hai bản YOLO trên cùng đầu vào và tổng hợp thời gian bằng `describe`. | — |
 | `train_tongue_surface.py` | Kiểm tra nhãn đa giác và chuẩn bị huấn luyện mặt nạ cùng hộp bao. | `notebooks/05_train_tongue_surface.ipynb` |

@@ -1,5 +1,34 @@
 enum CoatingColorStatus { estimated, uncertain, unavailable }
 
+/// Kết quả tham khảo trên toàn lưỡi, tách biệt với số đo từ mặt nạ sáu vùng.
+class TonguExpertEstimate {
+  static const labels = ['white', 'light_yellow', 'yellow'];
+  final double coverage;
+  final String color;
+
+  const TonguExpertEstimate(this.coverage, this.color);
+
+  String get displayLabel => switch (color) {
+    'white' => 'Trắng',
+    'light_yellow' => 'Vàng nhạt',
+    'yellow' => 'Vàng',
+    _ => 'Chưa đủ rõ',
+  };
+
+  Map<String, Object> toJson() => {'coverage': coverage, 'color': color};
+
+  static TonguExpertEstimate? fromJson(Object? value) {
+    if (value is! Map) return null;
+    final pct = value['coverage'];
+    final color = value['color'];
+    if (pct is! num || !pct.isFinite || pct < 0 || pct > 100 ||
+        color is! String || !labels.contains(color)) {
+      return null;
+    }
+    return TonguExpertEstimate(pct.toDouble(), color);
+  }
+}
+
 /// Màu rêu ước tính cho cả ảnh, độc lập với tỷ lệ diện tích rêu.
 class TongueCoatingColor {
   static const labels = ['black', 'grey', 'white', 'yellow'];

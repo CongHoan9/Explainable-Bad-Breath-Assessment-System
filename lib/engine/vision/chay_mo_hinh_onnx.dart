@@ -508,6 +508,11 @@ class TonguePipelineRepository {
     }
   }
 
+  /// Dùng chung phiên ONNX với lúc quét để không nạp U-Net ngay trước khi chụp.
+  static Future<void> prepareLiveScan() async {
+    await (_pipelineLoad ??= _loadOnnx());
+  }
+
   static Future<Detection?> detectLiveTongue(
     RgbImage image, {
     bool Function(Detection)? preferred,

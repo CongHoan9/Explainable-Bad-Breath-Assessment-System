@@ -206,7 +206,21 @@ class MainActivity : FlutterActivity() {
                                 val env = OrtEnvironment.getEnvironment()
 
                                 OnnxTensor.createTensor(env, fb, shapeLong).use { inputTensor ->
-                                    session.run(mapOf(inputName to inputTensor)).use { outputs ->
+                                    session.run(mapOf(inputName to inputTensor)).use readOutputs@{ outputs ->
+                                        // Preserve both TonguExpert outputs in the single-photo Flutter tensor.
+                                        if (session.outputNames == setOf("coverage_percent", "color_probabilities")) {
+                                            fun readHead(name: String, shape: LongArray): FloatArray {
+                                                val tensor = outputs.first { it.key == name }.value as OnnxTensor
+                                                require(tensor.info.type == OnnxJavaType.FLOAT &&
+                                                    tensor.info.shape.contentEquals(shape)) { "Invalid output: $name" }
+                                                val buffer = tensor.floatBuffer
+                                                return FloatArray(buffer.remaining()).also { buffer.get(it) }
+                                            }
+                                            val area = readHead("coverage_percent", longArrayOf(1))
+                                            val colors = readHead("color_probabilities", longArrayOf(1, 3))
+                                            result.success(mapOf("values" to area + colors, "shape" to intArrayOf(1, 4)))
+                                            return@readOutputs
+                                        }
                                         val outEntry = outputs.iterator().next()
                                         val outValue = outEntry.value
                                         val outTensor = outValue as? OnnxTensor
