@@ -3,6 +3,14 @@ import '../../model/du_lieu_bang_hoi.dart';
 // Chỉ đổi cách diễn đạt khi hiển thị, giữ nguyên nội dung đã lưu.
 String assessmentDisplayText(String text) {
   const replacements = {
+    'Ưu tiên kiểm tra tổn thương niêm mạc trực tiếp, kể cả khi điểm ảnh thấp.':
+        'Ưu tiên kiểm tra trực tiếp tổn thương niêm mạc.',
+    'Bạn cảm thấy mùi đã giảm rõ rệt và điểm rêu lưỡi dưới ngưỡng lưu ý.': 'Bạn cảm thấy mùi đã giảm rõ rệt và ảnh cho thấy mức rêu lưỡi dưới ngưỡng lưu ý.',
+    'Xem mục Việc nên làm để biết nơi có thể tìm hỗ trợ.':
+        'Xem phần gợi ý để biết nơi có thể tìm hỗ trợ.',
+    'Xem danh sách bên dưới và mục Việc nên làm để biết cách theo dõi tiếp.':
+        'Xem phần gợi ý để biết cách theo dõi tiếp.',
+
     'Rêu vi khuẩn cuống lưỡi (WTCI)': 'Rêu ở gốc lưỡi',
     'Rêu tập trung tại 1/3 sau cuống lưỡi sản sinh hợp chất lưu huỳnh dễ bay hơi (VSC).':
         'Ảnh cho thấy nhiều rêu ở phần sau của lưỡi.',

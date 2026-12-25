@@ -377,6 +377,9 @@ void main() {
         reason: 'Saved result overview layout',
       );
       expect(find.text(other.displayLabel), findsOneWidget);
+      expect(find.byType(RawImage), findsNothing);
+      await tester.tap(find.text('Nhấn để xem'));
+      await tester.pumpAndSettle();
       expect(find.byType(RawImage), findsNWidgets(2));
       expect(
         tester.widget<RawImage>(find.byType(RawImage).first).image!.width,

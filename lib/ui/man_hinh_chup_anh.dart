@@ -107,6 +107,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
   final _scanClock = Stopwatch()..start();
   var _scanGate = LiveTongueGate();
   bool _scanning = false;
+  final _latestFrame = LatestScanFrame<CameraImage>();
   int _scanEpoch = 0;
   bool _autoCapture = true;
   Duration _retryAfter = Duration.zero;
@@ -173,6 +174,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
 
   void _resetScan() {
     _scanEpoch++;
+    _latestFrame.clear();
     _scanGate.reset();
     _liveBox = null;
     _liveStatus = LiveTongueStatus.searching;
@@ -192,6 +194,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
     if (lifecycle != null && lifecycle != AppLifecycleState.resumed) return;
 
     final request = ++_cameraRequest;
+    unawaited(TonguePipelineRepository.prepareLiveScan());
     setState(() => _cameraOpening = true);
     _cameraWork = _cameraWork.then((_) async {
       if (!mounted || request != _cameraRequest) return;
@@ -218,21 +221,20 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
               ? ImageFormatGroup.bgra8888
               : ImageFormatGroup.yuv420,
         );
-        if (candidate.supportsImageStreaming()) {
-          unawaited(TonguePipelineRepository.prepareLiveScan());
-        }
         await candidate.initialize();
         if (candidate.supportsImageStreaming()) {
           await candidate.lockCaptureOrientation(DeviceOrientation.portraitUp);
         }
         if (!mounted || request != _cameraRequest) return;
         final controller = candidate;
-        final hasFlash = await _cameraHasFlash(camera);
+        final flashCheck = _cameraHasFlash(camera);
         try {
           await controller.setFlashMode(FlashMode.off);
         } on CameraException catch (error) {
           debugPrint('Could not reset camera flash: ${error.code}');
         }
+        if (!mounted || request != _cameraRequest) return;
+        final hasFlash = await flashCheck;
         if (!mounted || request != _cameraRequest) return;
         var liveAvailable = false;
         try {
@@ -320,7 +322,11 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
   }
 
   // Kiểm tra khung hình trực tiếp để hướng dẫn căn máy và tự chụp.
-  Future<void> _scanFrame(CameraController camera, CameraImage frame) async {
+  Future<void> _scanFrame(
+    CameraController camera,
+    CameraImage frame, {
+    Duration? received,
+  }) async {
     final epoch = _scanEpoch;
     bool isCurrent() =>
         mounted &&
@@ -332,13 +338,14 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         !_guideOpen &&
         _autoCapture &&
         !_liveUnavailable;
-    final now = _scanClock.elapsed;
-    if (now < _retryAfter) return;
-    if (!isCurrent() || _scanning || _viewport.isEmpty) {
+    final now = received ?? _scanClock.elapsed;
+    if (now < _retryAfter || !isCurrent() || _viewport.isEmpty) return;
+    if (_scanning) {
+      _latestFrame.offer(frame, now);
       return;
     }
-    // Luôn nhận khung mới nhất sau khi xử lý xong, không xếp hàng ảnh cũ.
     _scanning = true;
+    final started = _scanClock.elapsed;
     final viewport = _viewport;
     try {
       final android = defaultTargetPlatform == TargetPlatform.android;
@@ -384,7 +391,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         setState(_resetScan);
         return;
       }
-      final detectionTime = _scanClock.elapsed - now;
+      final detectionTime = _scanClock.elapsed - started;
       final confidence = detection?.confidence ?? 0;
       var box = detection == null ? null : project(detection);
       var status = _scanGate.check(box, guide, confidence, now);
@@ -462,6 +469,10 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
       });
     } finally {
       _scanning = false;
+      final next = _latestFrame.take(_scanClock.elapsed);
+      if (next != null && isCurrent() && _viewport == viewport) {
+        unawaited(_scanFrame(camera, next.frame, received: next.received));
+      }
     }
   }
 

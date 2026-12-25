@@ -36,14 +36,22 @@ class VisionPreprocessing {
 
   static const List<double> _mean = <double>[0.485, 0.456, 0.406];
   static const List<double> _std = <double>[0.229, 0.224, 0.225];
+  static final _unit = Float32List.fromList(
+    List.generate(256, (i) => i / 255.0),
+  );
+  static final _normalized = List.generate(
+    3,
+    (c) => Float32List.fromList(
+      List.generate(256, (i) => (i / 255.0 - _mean[c]) / _std[c]),
+    ),
+  );
 
   @pragma('vm:prefer-inline')
   static int _rint(double v) {
-    final rounded = v.round();
-    if ((v - rounded).abs() == 0.5 && rounded.isOdd) {
-      return v > 0 ? rounded - 1 : rounded + 1;
-    }
-    return rounded;
+    // Kích thước và giá trị màu không âm, làm tròn về số chẵn khi ở giữa.
+    final lower = v.toInt();
+    final fraction = v - lower;
+    return fraction > .5 || (fraction == .5 && lower.isOdd) ? lower + 1 : lower;
   }
 
   static PreparedTensor letterbox(
@@ -89,8 +97,17 @@ class VisionPreprocessing {
 
     final rgbOut = Int32List(3);
     final sameExtent = nw == image.width && nh == image.height;
+    // Camera 384 → 320: mỗi điểm đích chỉ giao với 2 × 2 điểm nguồn.
+    final sixToFive =
+        !samCrop && image.width * 5 == nw * 6 && image.height * 5 == nh * 6;
+    final weights = sixToFive ? _areaWeights(math.max(nw, nh)) : null;
+    final red = imagenet ? _normalized[0] : _unit;
+    final green = imagenet ? _normalized[1] : _unit;
+    final blue = imagenet ? _normalized[2] : _unit;
+    final stride = channelsLast ? 1 : plane;
     for (var y = 0; y < nh; y++) {
       final outRow = (y + oy) * size + ox;
+      final sourceRow = (y + y ~/ 5) * image.width;
       for (var x = 0; x < nw; x++) {
         if (sameExtent) {
           final pixel = image.pixels[y * nw + x];
@@ -99,15 +116,15 @@ class VisionPreprocessing {
           rgbOut[2] = pixel & 255;
         } else if (samCrop) {
           _bilinearPixelInPlace(image, x, y, nw, nh, rgbOut);
+        } else if (weights != null) {
+          _areaSixToFive(image, sourceRow, x, y, weights, rgbOut);
         } else {
           _areaPixelInPlace(image, x, y, nw, nh, rgbOut);
         }
-        for (var c = 0; c < 3; c++) {
-          final v = rgbOut[c] / 255.0;
-          final pixel = outRow + x;
-          final index = channelsLast ? pixel * 3 + c : c * plane + pixel;
-          values[index] = imagenet ? (v - _mean[c]) / _std[c] : v;
-        }
+        final pixel = channelsLast ? (outRow + x) * 3 : outRow + x;
+        values[pixel] = red[rgbOut[0]];
+        values[pixel + stride] = green[rgbOut[1]];
+        values[pixel + 2 * stride] = blue[rgbOut[2]];
       }
     }
 
@@ -123,6 +140,49 @@ class VisionPreprocessing {
         height: nh,
       ),
     );
+  }
+
+  static Float64List _areaWeights(int count) {
+    final weights = Float64List(count * 2);
+    for (var i = 0; i < count; i++) {
+      final edge = i + i ~/ 5 + 1;
+      weights[2 * i] = edge - i * 6 / 5;
+      weights[2 * i + 1] = (i + 1) * 6 / 5 - edge;
+    }
+    return weights;
+  }
+
+  static void _areaSixToFive(
+    RgbImage image,
+    int row,
+    int x,
+    int y,
+    Float64List weights,
+    Int32List rgb,
+  ) {
+    final i = row + x + x ~/ 5;
+    final a = image.pixels[i];
+    final b = image.pixels[i + 1];
+    final c = image.pixels[i + image.width];
+    final d = image.pixels[i + image.width + 1];
+    final left = weights[2 * x];
+    final right = weights[2 * x + 1];
+    final top = weights[2 * y];
+    final bottom = weights[2 * y + 1];
+    final wa = left * top;
+    final wb = right * top;
+    final wc = left * bottom;
+    final wd = right * bottom;
+    final total = wa + wb + wc + wd;
+    for (var channel = 0; channel < 3; channel++) {
+      final shift = (2 - channel) * 8;
+      final sum =
+          ((a >> shift) & 255) * wa +
+          ((b >> shift) & 255) * wb +
+          ((c >> shift) & 255) * wc +
+          ((d >> shift) & 255) * wd;
+      rgb[channel] = _rint(sum / total);
+    }
   }
 
   static void _bilinearPixelInPlace(

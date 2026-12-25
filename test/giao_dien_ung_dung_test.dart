@@ -133,7 +133,9 @@ void main() {
       expect(session.expired, isTrue);
       expect(session.account, isNull);
       expect(await repository.restoreSession(), isNull);
-      final migrated = jsonDecode((await storage.read(key: 'breathcare.local_accounts.v1'))!);
+      final migrated = jsonDecode(
+        (await storage.read(key: 'breathcare.local_accounts.v1'))!,
+      );
       final old = migrated['accounts']['password:user@example.com'];
       expect(old['usesLegacyData'], isTrue);
       expect(old['storageId'], isNotEmpty);
@@ -247,8 +249,10 @@ void main() {
       expect(repository.registered?.pendingProfile?.occupation, 'Giáo viên');
       expect(repository.registered?.pendingProfile?.birthDate, '1994-05-12');
       expect(repository.registered?.pendingProfile?.gender, 'female');
-      expect(repository.registered?.pendingProfile?.address,
-          'Phường Phúc Xá, Quận Ba Đình, Thành phố Hà Nội');
+      expect(
+        repository.registered?.pendingProfile?.address,
+        'Phường Phúc Xá, Quận Ba Đình, Thành phố Hà Nội',
+      );
     },
   );
 
@@ -528,7 +532,7 @@ void main() {
     tester.binding.defaultBinaryMessenger.setMockMethodCallHandler(cameras, (
       call,
     ) async {
-        cameraCalls.add(call.method);
+      cameraCalls.add(call.method);
       return [];
     });
     addTearDown(
@@ -817,12 +821,13 @@ void main() {
 
     await tap(find.byTooltip('Lịch sử'));
     await tap(find.text('Kết quả cũ đang xem'));
-    await tap(find.text('Phân tích'));
+    expect(find.text('Chưa có ảnh phân tích'), findsOneWidget);
+    expect(find.text('Phân tích kết quả'), findsOneWidget);
     await tap(find.text('Liên hệ bác sĩ'));
     expect(find.byType(BreathCareConsultationScreen), findsOneWidget);
     expect(find.byType(BreathCareConsultationPage), findsNothing);
     expect(find.textContaining('Kết quả cũ đang xem'), findsOneWidget);
-    expect(find.textContaining('59 / 100 điểm sàng lọc'), findsOneWidget);
+    expect(find.textContaining(RegExp(r'/ (100|65|45|35|20)\b')), findsNothing);
     expect(find.textContaining('Kết quả mới nhất của tài khoản'), findsNothing);
     expect(
       find.textContaining('Ảnh cho thấy rêu ở phần sau lưỡi.'),
@@ -835,11 +840,15 @@ void main() {
       find.descendant(of: dialog, matching: find.byType(TextField)),
     );
     expect(note.controller?.text, contains('Kết quả cũ đang xem'));
+    expect(
+      note.controller?.text,
+      isNot(contains(RegExp(r'/ (100|65|45|35|20)\b'))),
+    );
     expect(note.controller?.text, isNot(contains('test@example.com')));
     await tap(find.text('Đóng'));
     await tap(find.byTooltip('Quay lại'));
     expect(find.byType(BreathCareResultScreen), findsOneWidget);
-    expect(find.text('Rêu lưỡi theo từng vùng'), findsOneWidget);
+    expect(find.text('Phân tích kết quả'), findsOneWidget);
 
     await tap(find.text('Liên hệ bác sĩ'));
     expect(find.textContaining('Kết quả cũ đang xem'), findsOneWidget);
@@ -1388,7 +1397,7 @@ void main() {
   );
 
   testWidgets(
-    'Result tabs and separate consultation for legacy results render without overflow',
+    'Result overview and separate consultation for legacy results render without overflow',
     (WidgetTester tester) async {
       tester.view.physicalSize = const Size(1170, 2532);
       tester.view.devicePixelRatio = 3.0;
@@ -1421,8 +1430,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('MỨC ĐỘ HÔI MIỆNG ƯỚC TÍNH'), findsOneWidget);
-      expect(find.text('Yếu tố nên chú ý'), findsOneWidget);
+      expect(find.text('Mức độ'), findsOneWidget);
+      expect(find.text('Phân tích kết quả'), findsOneWidget);
       expect(find.text('Rêu ở gốc lưỡi'), findsOneWidget);
       expect(
         find.text('Ảnh cho thấy nhiều rêu ở phần sau của lưỡi.'),
@@ -1430,16 +1439,27 @@ void main() {
       );
       expect(find.textContaining(RegExp('FKG|WTCI|VSC|65%')), findsNothing);
 
-      await tester.tap(find.text('Phân tích'));
+      await tester.ensureVisible(find.text('Xem dữ liệu đã lưu'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Xem dữ liệu đã lưu'));
       await tester.pumpAndSettle();
       expect(find.text('Rêu lưỡi theo từng vùng'), findsOneWidget);
       expect(find.byType(RawImage), findsNothing);
       expect(find.text('Ảnh chụp gốc'), findsNothing);
 
+      await tester.ensureVisible(find.text('Thu gọn'));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Thu gọn'));
+      await tester.pumpAndSettle();
+      await tester.ensureVisible(find.text('Hướng dẫn chải lưỡi'));
+      await tester.pumpAndSettle();
       await tester.tap(find.text('Hướng dẫn chải lưỡi'));
-      await tester.pump(const Duration(milliseconds: 300));
+      await tester.pump();
+      await tester.pump(const Duration(milliseconds: 500));
       expect(find.text('Chọn tay bạn thường dùng'), findsNothing);
       expect(find.text('Cách giảm buồn nôn khi chải lưỡi'), findsOneWidget);
+      await tester.tap(find.byTooltip('Quay lại').last);
+      await tester.pumpAndSettle();
 
       await tester.tap(find.text('Liên hệ bác sĩ'));
       await tester.pump(const Duration(milliseconds: 300));
@@ -1484,7 +1504,11 @@ class _TestAccountRepository extends LocalAccountRepository {
   Future<LocalAccount> signIn({
     required String contact,
     required String password,
-  }) async => LocalAccount(email: contact, name: 'Nguyễn An', sessionCreatedAt: DateTime.now().toUtc());
+  }) async => LocalAccount(
+    email: contact,
+    name: 'Nguyễn An',
+    sessionCreatedAt: DateTime.now().toUtc(),
+  );
 
   @override
   Future<LocalAccount?> signInWithGoogle() async =>

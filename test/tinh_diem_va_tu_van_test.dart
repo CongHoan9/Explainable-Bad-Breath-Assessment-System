@@ -39,8 +39,8 @@ void main() {
     },
   );
 
-  test('Short form retains exactly 45 oral and 20 extra-oral points', () {
-    expect(questions, hasLength(14));
+  test('Full form retains exactly 45 oral and 20 extra-oral points', () {
+    expect(questions, hasLength(17));
     expect(questions.where((question) => question.trongso > 0), hasLength(10));
     final result = assess(100, {
       for (final q in questions) int.parse(q.id.substring(4)),
@@ -63,7 +63,7 @@ void main() {
         result.treatmentAdviceSteps.any((s) => s.contains('tiền sử')),
         isTrue,
       );
-      expect(result.nextRecheckDays, 15);
+      expect(result.nextRecheckDays, 7);
       expect(assess(null, {15}).weightedTotal, isNull);
     },
   );
@@ -79,8 +79,76 @@ void main() {
     expect(restored.tongueSegmentation?.posteriorCoveragePercent, 80);
   });
 
+  testWidgets('Follow-up and missing data remain readable with larger text', (
+    tester,
+  ) async {
+    tester.view.devicePixelRatio = 1;
+    tester.view.physicalSize = const Size(320, 600);
+    addTearDown(tester.view.reset);
+    for (final followUp in [false, true]) {
+      final result = FullAssessmentResult(
+        id: followUp ? 'repeat' : 'incomplete',
+        previousAssessmentId: followUp ? 'first' : null,
+        usesWeightedQuestionnaire: true,
+        severityTitle: followUp
+            ? 'Bạn ghi nhận cải thiện nhẹ'
+            : 'Chưa đủ dữ liệu ảnh để xếp mức',
+        imageRiskScore: followUp ? 11 : null,
+        consultationIntro: 'Bạn đã duy trì các gợi ý và bắt đầu thấy thay đổi.',
+        aiExplanation: followUp ? 'Lần theo dõi gần nhất ghi nhận 33,2%.' : '',
+        nextRecheckDays: followUp ? 2 : 7,
+      );
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Scaffold(
+            body: MediaQuery(
+              data: const MediaQueryData(
+                size: Size(320, 600),
+                textScaler: TextScaler.linear(2),
+              ),
+              child: BreathCareResultScreen(
+                result: result,
+                onBackToHome: () {},
+                onStartNewAssessment: () {},
+                onShowVisitGuidance: () {},
+              ),
+            ),
+          ),
+        ),
+      );
+      await tester.pumpAndSettle();
+      expect(
+        find.text(followUp ? 'Tiến triển tự đánh giá' : 'Mức độ'),
+        findsOneWidget,
+      );
+      expect(find.text(result.severityTitle), findsOneWidget);
+      expect(find.text('Nhấn để xem'), findsNothing);
+      expect(find.text('Chưa có ảnh phân tích'), findsOneWidget);
+      expect(
+        find.text(
+          followUp
+              ? 'Lần theo dõi gần nhất ghi nhận 33,2%.'
+              : 'Chưa đủ dữ liệu để phân tích chi tiết.',
+        ),
+        findsOneWidget,
+      );
+      expect(
+        find.textContaining(RegExp(r'/ (100|65|45|35|20)\b|trọng số')),
+        findsNothing,
+      );
+      expect(
+        find.text('Đánh giá lại sau ${result.nextRecheckDays} ngày'),
+        findsOneWidget,
+      );
+      expect(
+        tester.getCenter(find.text('Đánh giá lại')).dy,
+        closeTo(tester.getCenter(find.text('Liên hệ bác sĩ')).dy, 1),
+      );
+      expect(tester.takeException(), isNull);
+    }
+  });
   testWidgets(
-    'doctor button opens a separate consultation page with the three point groups',
+    'Overview and consultation present findings and suggestions without weights',
     (tester) async {
       tester.view.physicalSize = const Size(360, 780);
       tester.view.devicePixelRatio = 1;
@@ -109,25 +177,50 @@ void main() {
       await tester.pumpAndSettle();
       expect(find.text('Ước tính'), findsNothing);
       expect(find.text('Tư vấn'), findsNothing);
-      await tester.tap(find.text('Phân tích'));
+      const headings = [
+        'Mức độ',
+        'Ảnh phân tích',
+        'Phân tích kết quả',
+        'Kết quả này có ý nghĩa gì?',
+        'Gợi ý dành cho bạn',
+      ];
+      final positions = headings
+          .map((heading) => tester.getTopLeft(find.text(heading)).dy)
+          .toList();
+      expect(positions, orderedEquals([...positions]..sort()));
+      expect(find.text('Nguy cơ cao'), findsOneWidget);
+      expect(
+        find.text('Kết quả ghi nhận dấu hiệu cần được bác sĩ kiểm tra.'),
+        findsOneWidget,
+      );
+      final weights = find.textContaining(
+        RegExp(r'/ (100|65|45|35|20)\b|trọng số|điểm ảnh thấp'),
+      );
+      expect(weights, findsNothing);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
+      final more = find.textContaining('Xem thêm (');
+      await tester.ensureVisible(more);
+      await tester.tap(more);
       await tester.pumpAndSettle();
+      expect(find.text('Thu gọn'), findsOneWidget);
+      expect(weights, findsNothing);
       await tester.tap(find.text('Liên hệ bác sĩ'));
       await tester.pumpAndSettle();
       expect(find.text('Tư vấn'), findsOneWidget);
       expect(find.text('Phân tích'), findsNothing);
       expect(find.text('Chào Nguyễn An'), findsOneWidget);
-      expect(find.text('59 / 100 điểm'), findsOneWidget);
-      expect(find.text('28 / 35'), findsOneWidget);
-      expect(find.text('28 / 45'), findsOneWidget);
-      expect(find.text('3 / 20'), findsOneWidget);
+      expect(weights, findsNothing);
+      expect(find.text('Nguy cơ cao'), findsOneWidget);
+      expect(find.byType(LinearProgressIndicator), findsNothing);
       await tester.ensureVisible(
-        find.textContaining('Đánh giá lại sau 15 ngày'),
+        find.textContaining('Đánh giá lại sau 7 ngày'),
       );
       expect(find.text('Lịch chăm sóc'), findsNothing);
       await tester.tap(find.byTooltip('Quay lại'));
       await tester.pumpAndSettle();
       expect(find.text('Kết quả đánh giá'), findsOneWidget);
-      expect(find.text('Rêu lưỡi theo từng vùng'), findsOneWidget);
+      expect(find.text('Phân tích kết quả'), findsOneWidget);
+      expect(find.text('Thu gọn'), findsOneWidget);
       expect(tester.takeException(), isNull);
     },
   );

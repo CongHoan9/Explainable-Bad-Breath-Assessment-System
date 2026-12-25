@@ -83,7 +83,7 @@ void main() {
   final repeat = WeightedQuestionnaire.followUpQuestions;
 
   test(
-    'SQLite starts a new cycle on day 15, independently for each person',
+    'SQLite starts a new cycle on day 7, independently for each person',
     () async {
       final db = await BreathCareDatabase.openInMemory();
       addTearDown(db.close);
@@ -95,6 +95,11 @@ void main() {
       final first = initial(65, {});
       await repo.saveAssessmentAsync(
         first,
+        questions: full,
+        answers: {
+          'BC_Q2': {'tonsil'},
+          'BC_Q14': {'morning', 'cycle'},
+        },
         person: owner,
         timestamp: day(0, 21).millisecondsSinceEpoch,
       );
@@ -108,26 +113,44 @@ void main() {
       await repo.saveAssessmentAsync(
         other,
         person: relative,
-        timestamp: day(7).millisecondsSinceEpoch,
+        timestamp: day(4).millisecondsSinceEpoch,
       );
-      final previous = (await cycle(owner, 13)).previous!;
+      final previous = (await cycle(owner, 5)).previous!;
       final visit = follow({}, previous: previous);
       await repo.saveAssessmentAsync(
         visit,
         person: owner,
-        timestamp: day(13).millisecondsSinceEpoch,
+        timestamp: day(5).millisecondsSinceEpoch,
       );
       // Rebuild the compact index from encrypted data without losing the
       // type of a visit or the family member ID.
       await (await db.database).update(BreathCareSchema.tableAssessments, {
         'history_summary': null,
       });
-      final last = await cycle(owner, 14);
+      final last = await cycle(owner, 6);
       expect(last.previous!.isFollowUp, isTrue);
       expect(last.previous!.baselinePosteriorCoverage, 65);
       expect(last.previous!.id, visit.id);
       expect(last.daysLeft, 1);
-      expect(last.nextFullDate, day(15));
+      final repeatForm = await repo.questionsFor(owner, last);
+      expect(repeatForm.last.id, 'BC_R13');
+      expect(
+        repeatForm.singleWhere((q) => q.id == 'BC_R12').validateSelection({
+          'cycle',
+        }),
+        isTrue,
+      );
+      final otherForm = await repo.questionsFor(
+        relative,
+        await cycle(relative, 6),
+      );
+      expect(otherForm.last.id, 'BC_R12');
+      expect(otherForm.last.validateSelection({'cycle'}), isFalse);
+      expect(
+        (await repo.questionsFor(owner, await cycle(owner, 7))).first.id,
+        'BC_Q1',
+      );
+      expect(last.nextFullDate, day(7));
       final result = WeightedAssessment.evaluate(
         person: owner,
         previous: last.previous,
@@ -136,22 +159,22 @@ void main() {
         answers: {},
       );
       expect(result.nextRecheckDays, 1);
-      expect((await cycle(owner, 15)).previous, isNull);
-      expect((await cycle(relative, 15)).previous!.id, other.id);
-      expect((await cycle(owner, 16)).previous, isNull);
+      expect((await cycle(owner, 7)).previous, isNull);
+      expect((await cycle(relative, 7)).previous!.id, other.id);
+      expect((await cycle(owner, 8)).previous, isNull);
       final newBase = initial(12, {});
       await repo.saveAssessmentAsync(
         newBase,
         person: owner,
-        timestamp: day(16).millisecondsSinceEpoch,
+        timestamp: day(8).millisecondsSinceEpoch,
       );
-      final fresh = await cycle(owner, 17);
+      final fresh = await cycle(owner, 9);
       expect(fresh.previous!.id, newBase.id);
       expect(fresh.previous!.baselinePosteriorCoverage, 12);
-      expect(fresh.nextFullDate, day(31));
+      expect(fresh.nextFullDate, day(15));
       await repo.deleteAssessmentAsync(newBase.id);
-      expect((await cycle(owner, 17)).previous, isNull);
-      expect((await cycle(relative, 17)).previous!.id, other.id);
+      expect((await cycle(owner, 9)).previous, isNull);
+      expect((await cycle(relative, 9)).previous!.id, other.id);
     },
   );
 
@@ -180,8 +203,8 @@ void main() {
   ) async {
     late BreathCareDatabase db;
     final now = DateTime.now();
-    final start = DateTime(now.year, now.month, now.day - 10);
-    final due = DateTime(start.year, start.month, start.day + 15);
+    final start = DateTime(now.year, now.month, now.day - 2);
+    final due = DateTime(start.year, start.month, start.day + 7);
     await tester.runAsync(() async {
       db = await BreathCareDatabase.openInMemory();
       BreathCareDatabase.setTestInstance(db);
@@ -230,7 +253,7 @@ void main() {
   for (final (form, scale) in [(full, 1.2), (repeat, 1.2), (full, 2.0)]) {
     final count = WeightedQuestionnaire.visible(form, {}).length;
     testWidgets(
-      'summary has ${count} numbered squares on a compact phone at $scale',
+      'summary has $count numbered squares on a compact phone at $scale',
       (tester) async {
         tester.view.physicalSize = const Size(320, 568);
         tester.view.devicePixelRatio = 1;
@@ -265,11 +288,11 @@ void main() {
           expect(size.width, closeTo(size.height, .01));
           expect(size.width, greaterThanOrEqualTo(48));
         }
-        final last = find.byKey(ValueKey('quiz_summary_q_${count}'));
+        final last = find.byKey(ValueKey('quiz_summary_q_$count'));
         await tester.ensureVisible(last);
         await tester.tap(last);
         await tester.pumpAndSettle();
-        expect(find.text('Câu hỏi ${count} / ${count}'), findsOneWidget);
+        expect(find.text('Câu hỏi $count / $count'), findsOneWidget);
         expect(tester.takeException(), isNull);
       },
     );
@@ -374,9 +397,9 @@ void main() {
     expect(find.text('ngủ ít'), findsNothing);
     expect(find.text('Đã chọn (0)'), findsOneWidget);
   });
-  test('short forms retain scoring questions and skip irrelevant details', () {
-    expect(full.length, 14);
-    expect(repeat.length, 12);
+  test('full forms retain scoring questions and skip irrelevant details', () {
+    expect(full.map((q) => q.id), [for (var i = 1; i <= 17; i++) 'BC_Q$i']);
+    expect(repeat.map((q) => q.id), [for (var i = 1; i <= 13; i++) 'BC_R$i']);
     for (final q in [...full, ...repeat]) {
       expect(q.luachon.map((o) => o.id).toSet(), hasLength(q.luachon.length));
       for (final o in q.luachon) {
@@ -392,24 +415,83 @@ void main() {
     }
     final shortest = WeightedQuestionnaire.visible(full, {
       'BC_Q7': {'none'},
-      'BC_Q16': {'none'},
+      'BC_Q12': {'never'},
     });
     expect(shortest.map((q) => q.id), [
-      for (final i in [1, 2, 3, 4, 5, 6, 7, 11, 12, 16, 15]) 'BC_Q$i',
+      for (final i in [1, 2, 3, 4, 5, 6, 7, 11, 12, 15, 16, 17]) 'BC_Q$i',
     ]);
     final longest = WeightedQuestionnaire.visible(full, {
-      'BC_Q7': {'twice'},
-      'BC_Q16': {'heavy'},
+      'BC_Q7': {'less'},
+      'BC_Q12': {'weeks'},
     });
-    expect(longest, hasLength(14));
+    expect(longest, hasLength(17));
     expect(longest.where((q) => q.trongso > 0), hasLength(10));
     final followUp = WeightedQuestionnaire.visible(repeat, {
       'BC_R5': {'often'},
       'BC_R9': {'none'},
     });
     expect(followUp.map((q) => q.id), [
-      for (final i in [2, 3, 4, 5, 7, 8, 9, 11, 12, 13]) 'BC_R$i',
+      for (final i in [1, 2, 3, 4, 5, 7, 8, 9, 11, 12, 13]) 'BC_R$i',
     ]);
+  });
+  test('Personal branches keep only applicable questions and options', () {
+    for (final gender in ['male', 'unspecified', 'female']) {
+      final form = WeightedQuestionnaire.forPerson(
+        followUp: false,
+        gender: gender,
+      );
+      final timing = form.singleWhere((q) => q.id == 'BC_Q14');
+      expect(timing.validateSelection({'cycle'}), gender == 'female');
+      expect(timing.validateSelection({'morning', 'talk'}), isTrue);
+      final next = WeightedQuestionnaire.forPerson(
+        followUp: true,
+        gender: gender,
+        baseline: {
+          'BC_Q1': {'none'},
+          'BC_Q2': {'none'},
+          'BC_Q3': {'none'},
+          'BC_Q14': {'cycle'},
+        },
+      );
+      expect(next.last.id, 'BC_R12');
+      expect(next.last.validateSelection({'cycle'}), gender == 'female');
+      expect(next.last.validateSelection({'none', 'stress'}), isFalse);
+    }
+    for (final id in ['BC_Q8', 'BC_R10']) {
+      final time = [...full, ...repeat].singleWhere((q) => q.id == id);
+      expect(
+        time.validateSelection({'before', 'night', 'meals', 'after'}),
+        isTrue,
+      );
+    }
+    expect(
+      initial(0, {
+        7: {'twice'},
+        8: {'before', 'night'},
+      }).oralRiskScore,
+      1.5,
+    );
+    for (final after in ['meals', 'after']) {
+      expect(
+        initial(0, {
+          7: {'twice'},
+          8: {'before', 'night', after},
+        }).oralRiskScore,
+        0,
+      );
+    }
+    expect(
+      initial(0, {
+        14: {'morning', 'always'},
+      }).consultationBranch,
+      'Theo dõi thêm',
+    );
+    expect(
+      initial(0, {
+        14: {'morning', 'hungry'},
+      }).consultationBranch,
+      contains('thời điểm'),
+    );
   });
   test('one score per group and two independent missing tools', () {
     expect(
@@ -482,6 +564,14 @@ void main() {
   });
   test('risk boundaries and initial advice routes', () {
     expect(initial(null, {}).weightedTotal, isNull);
+    expect(initial(60, {}).consultationBranch, 'Theo dõi thêm');
+    expect(
+      initial(60, {
+        11: {'floss'},
+      }).consultationBranch,
+      'Rêu lưỡi',
+    );
+    expect(follow({4: 'slight'}).consultationBranch, endsWith('R2'));
     expect(initial(58, {}).severityLevel, 0);
     expect(initial(60, {}).severityLevel, 1);
     expect(
@@ -515,7 +605,8 @@ void main() {
     );
     expect(
       initial(60, {
-        15: {'gum', 'calculus', 'device'},
+        11: {'floss'},
+        15: {'gum', 'device'},
       }).consultationBranch,
       'Rêu lưỡi',
     );
@@ -592,7 +683,7 @@ void main() {
       );
       expect(follow({4: 'unknown'}).severityTitle, 'Chưa rõ tiến triển');
       expect(follow({7: 'lesion'}).hasRedFlag, isTrue);
-      expect(follow({7: 'lesion'}).nextRecheckDays, 15);
+      expect(follow({7: 'lesion'}).nextRecheckDays, 7);
       expect(
         follow({11: 'dryMed'}).treatmentAdviceSteps.join(),
         contains('Không tự ý'),
@@ -672,8 +763,61 @@ void main() {
     expect(find.textContaining('/ 20'), findsNothing);
     expect(tester.takeException(), isNull);
   });
+  testWidgets('Changing Q12 drops Q13 and Q14 including the typed detail', (
+    tester,
+  ) async {
+    Map<String, Set<String>>? submitted;
+    Map<String, String>? notes;
+    final form = full.sublist(11, 15);
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BreathCareQuizScreen(
+            questions: form,
+            onBack: () {},
+            onCompleteQuiz: (_) {},
+            onCompleteQuizWithDetails: (answers, details) {
+              submitted = answers;
+              notes = details;
+            },
+          ),
+        ),
+      ),
+    );
+    Future<void> tap(Finder finder) async {
+      await tester.ensureVisible(finder);
+      await tester.tap(finder);
+      await tester.pumpAndSettle();
+    }
+
+    final next = find.byKey(const ValueKey('quiz_next_btn'));
+    await tester.pumpAndSettle();
+    await tap(find.text('Vài tuần'));
+    expect(find.text('Đã chọn (1)'), findsOneWidget);
+    await tap(next);
+    await tap(find.text('Bản thân tự cảm nhận'));
+    await tap(next);
+    await tap(find.text('Thời điểm khác, ghi rõ'));
+    await tester.enterText(
+      find.byKey(const ValueKey('BC_Q14_other')),
+      'Sau bữa trưa',
+    );
+    await tester.pumpAndSettle();
+    await tap(find.byKey(const ValueKey('quiz_header_q_1')));
+    await tap(find.text('Chưa từng có mùi hôi'));
+    await tap(next);
+    expect(find.text(form.last.cauhoi), findsOneWidget);
+    await tap(find.text('Không có vấn đề nào'));
+    await tap(next);
+    await tap(find.byKey(const ValueKey('quiz_submit_btn')));
+    expect(submitted, {
+      'BC_Q12': {'never'},
+      'BC_Q15': {'none'},
+    });
+    expect(notes, isEmpty);
+  });
   testWidgets(
-    'changing brush answer clears hidden choice and submits 11 answers',
+    'changing brush answer clears hidden choice and submits 12 answers',
     (tester) async {
       tester.view.physicalSize = const Size(390, 840);
       tester.view.devicePixelRatio = 1;
@@ -699,7 +843,7 @@ void main() {
         await tester.pumpAndSettle();
       }
 
-      await tap(find.byKey(const ValueKey('quiz_header_q_8')));
+      await tap(find.byKey(const ValueKey('quiz_header_q_9')));
       final timing = repeat.singleWhere((q) => q.id == 'BC_R10');
       await tap(find.text(timing.luachon.first.noidung));
       await tap(find.byKey(const ValueKey('quiz_header_q_1')));
@@ -718,7 +862,7 @@ void main() {
         );
       }
       await tap(find.byKey(const ValueKey('quiz_submit_btn')));
-      expect(result, hasLength(11));
+      expect(result, hasLength(12));
       expect(result!.containsKey('BC_R10'), isFalse);
       expect(tester.takeException(), isNull);
     },

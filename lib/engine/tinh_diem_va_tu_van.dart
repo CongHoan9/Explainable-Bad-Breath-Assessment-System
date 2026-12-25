@@ -52,6 +52,27 @@ class _Visit {
       ? 'Bạn có thể chọn cơ sở gần địa chỉ đã khai. Nếu đi lại khó khăn, hãy liên hệ trước để sắp xếp lịch khám.'
       : '';
 
+  Iterable<String> get personalTips sync* {
+    final age = person?.age;
+    if (age != null && age < 18) {
+      yield 'Hãy chia sẻ kết quả với cha mẹ hoặc người giám hộ để được hỗ trợ khi đi khám.';
+    } else if (age != null && age >= 60) {
+      yield 'Bạn có thể nhờ người thân hoặc người chăm sóc hỗ trợ vệ sinh răng miệng và nhắc lịch khám.';
+    }
+    final job = person?.occupation.toLowerCase() ?? '';
+    if (RegExp(
+      r'giáo viên|giảng viên|bán hàng|tư vấn|tổng đài|hướng dẫn viên|teacher|sales',
+    ).hasMatch(job)) {
+      yield 'Khi phải nói nhiều, hãy tranh thủ nhấp nước giữa các cuộc trò chuyện.';
+    } else if (RegExp(r'văn phòng|kế toán|lập trình|office').hasMatch(job)) {
+      yield 'Bạn có thể để sẵn chỉ nha khoa ở bàn làm việc.';
+    } else if (RegExp(
+      r'lái xe|tài xế|giao hàng|di chuyển|theo ca|làm ca|công nhân|driver',
+    ).hasMatch(job)) {
+      yield 'Khi làm ca hoặc di chuyển nhiều, hãy mang theo một chai nước.';
+    }
+  }
+
   static const _lesion =
       'Ưu tiên khám Răng Hàm Mặt sớm để kiểm tra vết loét hoặc khối bất thường. Đừng chờ đến lần đánh giá tiếp theo.';
   static const _dry =
@@ -122,7 +143,9 @@ class _Visit {
             'Có một số yếu tố đáng lưu ý. Bạn nên sắp xếp khám để tìm hiểu nguyên nhân.',
             'Nhiều yếu tố cùng xuất hiện. Bạn nên sớm trao đổi trực tiếp với bác sĩ để được kiểm tra.',
           ][level];
-    final transient = q(14, 'morning') || q(14, 'hungry');
+    final timing = answers['BC_Q14'] ?? const <String>{};
+    final transient =
+        timing.isNotEmpty && timing.every(const {'morning', 'hungry'}.contains);
     final worried = q(16, 'heavy') && q(13, 'indirect');
     final missingTongue = answers.containsKey('BC_Q11') && !q(11, 'tongue');
     final missingFloss = !q(11, 'floss') && !q(11, 'water');
@@ -150,8 +173,11 @@ class _Visit {
         'Hỗn hợp trong miệng',
         '$photo Cần chú ý cả rêu lưỡi và tình trạng răng, nướu.',
       ),
-      >= 18 => ('Rêu lưỡi', '$photo Đây là yếu tố nổi bật trên ảnh.'),
-      _ when oral >= 20 => (
+      >= 18 when missingTongue => (
+        'Rêu lưỡi',
+        '$photo Đây là yếu tố nổi bật trên ảnh.',
+      ),
+      < 18 when oral >= 20 && positive('BC_Q15') => (
         'Răng và nha chu',
         'Các dấu hiệu trong miệng và thói quen vệ sinh cần được ưu tiên kiểm tra.',
       ),
@@ -188,7 +214,7 @@ class _Visit {
     final onset = q(12, 'months')
         ? 'vài tháng'
         : q(12, 'years')
-        ? 'vài năm'
+        ? 'hơn một năm'
         : q(12, 'weeks')
         ? 'vài tuần'
         : '';
@@ -198,6 +224,7 @@ class _Visit {
       intro: intro,
       branch: branch,
       explanation: [
+        if (!reason.contains(photo)) photo,
         reason,
         factors,
         if (onset.isNotEmpty) 'Bạn bắt đầu nhận thấy mùi cách đây $onset.',
@@ -207,8 +234,9 @@ class _Visit {
         level == 0 && total != null
             ? 'Bạn có thể theo dõi từng thay đổi nhỏ, không cần quá lo về một lần đo.'
             : 'Hãy bắt đầu từng bước. Bạn có thể trao đổi với nha sĩ về những điều còn băn khoăn.',
-        if (lesion) 'Ưu tiên kiểm tra tổn thương niêm mạc trực tiếp, kể cả khi điểm ảnh thấp.',
         if (worried) _confirm,
+        if (q(13, 'worried'))
+          'Nếu còn lo lắng, bạn có thể nhờ nha sĩ đánh giá hơi thở trực tiếp.',
         if (image != null || missingTongue)
           highCoating || missingTongue ? _clean : _maintain,
         if (dental && !lesion)
@@ -227,7 +255,7 @@ class _Visit {
         if (q(4, 'otherMed') || q(4, 'other'))
           'Mang danh sách thuốc đang dùng khi đi khám.',
         if (habits.isNotEmpty)
-          'Trong 2 tuần tới, hãy thử ${habits.join(', ')}.'
+          'Trong 7 ngày tới, hãy thử ${habits.join(', ')}.'
         else if (transient || q(14, 'cycle'))
           'Uống nước đều, ăn đúng giờ và ghi lại thời điểm xuất hiện mùi.',
         if (positive('BC_Q17'))
@@ -252,7 +280,7 @@ class _Visit {
     AssessmentHistorySummary previous,
     int daysUntilFull,
   ) {
-    // Chỉ theo dõi trong chu kỳ 15 ngày. Tôn trọng câu R1 của dữ liệu cũ.
+    // Khoảng thời gian tự khai chỉ dùng để phản hồi, không đổi chu kỳ.
     final interval = !answers.containsKey('BC_R1') || r(1, 'short')
         ? 'dưới một tháng'
         : r(1, 'mid')
@@ -287,10 +315,10 @@ class _Visit {
         'Bạn ghi nhận cải thiện rõ',
         'Bạn cảm thấy mùi đã giảm rõ rệt và điểm rêu lưỡi dưới ngưỡng lưu ý. Hãy duy trì những việc bạn đang làm tốt.',
       ),
-      _ when r(4, 'slight') && some => (
+      _ when r(4, 'slight') => (
         'R2',
         'Bạn ghi nhận cải thiện nhẹ',
-        'Bạn đã áp dụng một phần gợi ý và bắt đầu thấy thay đổi. Hãy chọn thêm một việc có thể duy trì hằng ngày.',
+        r(2, 'all') ? 'Bạn đã duy trì các gợi ý và bắt đầu thấy thay đổi.' : 'Bạn đã áp dụng một phần gợi ý và bắt đầu thấy thay đổi. Hãy chọn thêm một việc có thể duy trì hằng ngày.',
       ),
       _ => (
         'Theo dõi',
@@ -311,7 +339,7 @@ class _Visit {
         r(4, 'same') && !r(3, 'none');
     final poorBrush = r(9, 'less') || r(9, 'none');
     final poorFloss = !r(8, 'daily');
-    final bedtime = r(10, 'flexible') || r(10, 'meals');
+    final bedtime = !r(10, 'night');
     final dry = r(11, 'dryMed') || r(7, 'dry');
     final systemic = r(13, 'same') || r(13, 'worse');
     final changes = [
@@ -362,15 +390,19 @@ class _Visit {
         if (poorFloss) 'Bạn chưa làm sạch kẽ răng hằng ngày.',
         if (r(11, 'dryMed')) 'Thuốc bạn khai có thể liên quan đến khô miệng.',
         if (systemic) 'Bạn cho biết bệnh toàn thân chưa cải thiện.',
+        if (r(13, 'better') || r(13, 'slight'))
+          'Bạn ghi nhận bệnh nền đã cải thiện.',
       ],
       steps: [
         worried
             ? 'Phản hồi tích cực từ người xung quanh có thể giúp bạn tự tin hơn. Nếu còn lo, hãy hỏi nha sĩ về đánh giá trực tiếp hoặc đo khí hơi thở.'
             : 'Bạn có thể tiến từng bước và nhờ người tin cậy phản hồi khi thấy cần thiết.',
-        if (lesion) 'Ưu tiên kiểm tra tổn thương niêm mạc trực tiếp, kể cả khi điểm ảnh thấp.',
         if (image != null) highCoating ? _clean : _maintain,
         if (dental && !lesion)
           'Đặt lịch khám Răng Hàm Mặt để kiểm tra những vấn đề còn tồn tại.',
+        if (r(2, 'some') || r(2, 'none'))
+          'Bạn có thể đặt lời nhắc hằng ngày trong Lịch chăm sóc.',
+        if (poorFloss) 'Đặt chỉ nha khoa hoặc tăm nước cạnh bàn chải để dễ nhớ dùng mỗi tối.',
         if (poorBrush || poorFloss || bedtime) _hygiene else 'Duy trì chải răng và vệ sinh kẽ răng hằng ngày, tái khám định kỳ theo hẹn.',
         if (dry) _dry,
         if (r(11, 'otherMed') || r(11, 'other'))
@@ -436,6 +468,10 @@ class _Visit {
     imageRiskScore: image,
     usesWeightedQuestionnaire: true,
     nextRecheckDays: days,
-    treatmentAdviceSteps: steps,
+    treatmentAdviceSteps: [
+      if (redFlag) 'Ưu tiên kiểm tra tổn thương niêm mạc trực tiếp, kể cả khi điểm ảnh thấp.',
+      ...steps,
+      ...personalTips,
+    ],
   );
 }

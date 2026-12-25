@@ -263,10 +263,11 @@ void main() {
           ),
         );
         await tester.pumpAndSettle();
-        if (!history) {
-          await tester.tap(find.text('Phân tích'));
-          await tester.pumpAndSettle();
-        }
+        expect(find.byType(TongueAnalyzedCanvasOverlay), findsNothing);
+        expect(find.text('Mức độ'), findsOneWidget);
+        await tester.tap(find.text('Nhấn để xem'));
+        await tester.pumpAndSettle();
+        expect(find.text('Thu gọn'), findsOneWidget);
 
         final panel = tester.getRect(panelFinder);
         final photoRect = tester.getRect(photoFinder);

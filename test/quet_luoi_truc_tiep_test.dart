@@ -5,9 +5,58 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:mobileapp/engine/vision/quet_luoi_truc_tiep.dart';
 import 'package:mobileapp/engine/vision/bo_chuyen_doi_mo_hinh_luoi.dart';
 import 'package:mobileapp/engine/vision/kieu_du_lieu_thi_giac.dart';
+import 'package:mobileapp/engine/vision/tien_xu_ly_anh_thi_giac.dart';
 import 'package:mobileapp/ui/man_hinh_chup_anh.dart';
 
 void main() {
+  test('Only the newest pending frame is consumed, with its original time', () {
+    final frames = LatestScanFrame<int>();
+    frames.offer(1, Duration.zero);
+    frames.offer(2, const Duration(milliseconds: 33));
+    const now = Duration(milliseconds: 70);
+    final next = frames.take(now);
+    expect(next?.frame, 2);
+    expect(next?.received, const Duration(milliseconds: 33));
+    expect(frames.take(now), isNull);
+    frames.offer(3, now);
+    expect(frames.take(now + LiveTongueGate.captureTarget)?.frame, 3);
+    frames.offer(4, now);
+    expect(frames.take(now + const Duration(milliseconds: 51)), isNull);
+    frames.offer(5, now);
+    frames.clear();
+    expect(frames.take(now), isNull);
+  });
+
+  test('Camera resize preserves area weights, padding and channel order', () {
+    final pixels = Int32List(288 * 384);
+    pixels[0] = 0xff900000;
+    pixels[1] = 0xff009000;
+    pixels[288 + 1] = 0xff000090;
+    pixels.last = 0xff909090;
+    final image = RgbImage(width: 288, height: 384, pixels: pixels);
+    const plane = 320 * 320;
+    final chw = VisionPreprocessing.letterbox(
+      image,
+      320,
+      imagenet: false,
+      padding: 114,
+    ).values;
+    expect(chw[39], closeTo(114 / 255, 1e-7));
+    expect(chw[40], closeTo(100 / 255, 1e-7));
+    expect(chw[plane + 40], closeTo(20 / 255, 1e-7));
+    expect(chw[2 * plane + 40], closeTo(4 / 255, 1e-7));
+    expect(chw[plane - 41], closeTo(100 / 255, 1e-7));
+    final hwc = VisionPreprocessing.letterbox(
+      image,
+      320,
+      imagenet: true,
+      channelsLast: true,
+    ).values;
+    expect(hwc[120], closeTo((100 / 255 - .485) / .229, 1e-6));
+    expect(hwc[121], closeTo((20 / 255 - .456) / .224, 1e-6));
+    expect(hwc[122], closeTo((4 / 255 - .406) / .225, 1e-6));
+  });
+
   group('Live tracking', () {
     const guide = Rect.fromLTWH(0, 0, 200, 250);
     const tongue = Rect.fromLTWH(50, 45, 100, 160);

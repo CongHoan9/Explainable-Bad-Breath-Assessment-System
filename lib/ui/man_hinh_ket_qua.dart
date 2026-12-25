@@ -50,17 +50,6 @@ class BreathCareResultScreen extends StatefulWidget {
 }
 
 class _BreathCareResultScreenState extends State<BreathCareResultScreen> {
-  // Mở thẳng thẻ Phân tích khi xem lại một lượt có ảnh.
-  late int _selectedTab = widget.historyEntry && widget.capturedImage != null
-      ? 1
-      : 0;
-
-  static const List<String> _tabTitles = <String>[
-    'Tổng quan',
-    'Phân tích',
-    'Hướng dẫn chải lưỡi',
-  ];
-
   void _openConsultation() {
     final navigator = Navigator.of(context);
     final openCareSchedule = widget.onOpenCareSchedule;
@@ -81,26 +70,50 @@ class _BreathCareResultScreenState extends State<BreathCareResultScreen> {
     );
   }
 
+  void _openGuide() {
+    Navigator.of(context).push<void>(
+      MaterialPageRoute(
+        builder: (page) => Scaffold(
+          backgroundColor: BreathCareColors.background,
+          body: Column(
+            children: [
+              _ResultTopBar(
+                title: 'Hướng dẫn chải lưỡi',
+                onBack: () => Navigator.of(page).pop(),
+              ),
+              Expanded(
+                child: SafeArea(
+                  top: false,
+                  child: Center(
+                    child: ConstrainedBox(
+                      constraints: const BoxConstraints(
+                        maxWidth: BreathCareColors.maxContentWidth,
+                      ),
+                      child: SingleChildScrollView(
+                        padding: const EdgeInsets.all(16),
+                        child: _TongueHygieneGuideTab(
+                          guide: widget.result.tongueBrushingGuide,
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   @override
   Widget build(BuildContext context) {
-    return Container(
+    final result = widget.result;
+    return ColoredBox(
       color: BreathCareColors.background,
       child: Column(
         children: [
           _ResultTopBar(onBack: widget.onBackToHome),
-          if (widget.assessedPersonLabel != null)
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 8),
-              child: Text(
-                widget.assessedPersonLabel!,
-                style: const TextStyle(fontWeight: FontWeight.w600),
-              ),
-            ),
-          _ResultTabHeader(
-            tabTitles: _tabTitles,
-            selectedTab: _selectedTab,
-            onTabSelected: (idx) => setState(() => _selectedTab = idx),
-          ),
           Expanded(
             child: Align(
               alignment: Alignment.topCenter,
@@ -109,61 +122,22 @@ class _BreathCareResultScreenState extends State<BreathCareResultScreen> {
                   maxWidth: BreathCareColors.maxContentWidth,
                 ),
                 child: ScreenEntrance(
-                  key: ValueKey(_selectedTab),
                   child: SingleChildScrollView(
-                    padding: EdgeInsets.symmetric(
-                      horizontal: _selectedTab == 1 ? 8 : 18,
-                      vertical: 14,
-                    ),
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.stretch,
-                      children: [
-                        if (_selectedTab == 1 &&
-                            widget.historyEntry &&
-                            widget.capturedImage == null)
-                          Padding(
-                            padding: EdgeInsets.only(bottom: 14),
-                            child: Text(
-                              context.tr(
-                                'Lần đánh giá này chưa có ảnh phân tích được lưu.',
-                              ),
-                            ),
-                          ),
-                        if (_selectedTab == 1 &&
-                            widget.historyEntry &&
-                            widget.capturedImage != null &&
-                            (widget
-                                        .result
-                                        .tongueSegmentation
-                                        ?.gridFrame
-                                        .length ??
-                                    0) !=
-                                4)
-                          Padding(
-                            padding: EdgeInsets.only(bottom: 12),
-                            child: Text(
-                              context.tr(
-                                'Ảnh cũ thiếu khung định hướng. Hãy đánh giá lại để xác nhận cuống và đầu lưỡi.',
-                              ),
-                            ),
-                          ),
-                        if (_selectedTab == 0)
-                          _OverviewAndSeverityTab(result: widget.result)
-                        else if (_selectedTab == 1)
-                          _TongueWTCIAnalysisTab(
-                            regions: widget.result.tongueRegions,
-                            modelOutput: widget.result.tongueSegmentation,
-                            capturedImage: widget.capturedImage,
-                            overlayImage: widget.overlayImage,
-                            coatingOnlyOverlayImage:
-                                widget.coatingOnlyOverlayImage,
-                          )
-                        else
-                          _TongueHygieneGuideTab(
-                            guide: widget.result.tongueBrushingGuide,
-                          ),
-                        const SizedBox(height: 8),
-                      ],
+                    padding: const EdgeInsets.fromLTRB(16, 14, 16, 20),
+                    child: _ResultReport(
+                      key: ValueKey(result.id),
+                      result: result,
+                      personLabel: widget.assessedPersonLabel,
+                      onGuide: _openGuide,
+                      onCalendar: widget.onOpenCareSchedule,
+                      photo: _AnalysisPhoto(
+                        result: result,
+                        history: widget.historyEntry,
+                        image: widget.capturedImage,
+                        overlay:
+                            widget.coatingOnlyOverlayImage ??
+                            widget.overlayImage,
+                      ),
                     ),
                   ),
                 ),
@@ -232,344 +206,525 @@ class _ResultTopBar extends StatelessWidget {
   }
 }
 
-class _ResultTabHeader extends StatelessWidget {
-  final List<String> tabTitles;
-  final int selectedTab;
-  final ValueChanged<int> onTabSelected;
-
-  const _ResultTabHeader({
-    required this.tabTitles,
-    required this.selectedTab,
-    required this.onTabSelected,
+class _AnalysisPhoto extends StatefulWidget {
+  const _AnalysisPhoto({
+    required this.result,
+    required this.history,
+    this.image,
+    this.overlay,
   });
-
+  final FullAssessmentResult result;
+  final bool history;
+  final ui.Image? image;
+  final ui.Image? overlay;
   @override
-  Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
-      decoration: const BoxDecoration(
-        color: BreathCareColors.surface,
-        border: Border(bottom: BorderSide(color: BreathCareColors.border)),
-      ),
-      child: Center(
-        child: ConstrainedBox(
-          constraints: const BoxConstraints(
-            maxWidth: BreathCareColors.maxContentWidth,
-          ),
-          child: Row(
-            children: List<Widget>.generate(tabTitles.length, (index) {
-              final isSelected = selectedTab == index;
-              return Expanded(
-                child: InkWell(
-                  onTap: () => onTabSelected(index),
-                  child: Container(
-                    constraints: const BoxConstraints(minHeight: 46),
-                    padding: const EdgeInsets.symmetric(
-                      vertical: 8,
-                      horizontal: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      border: Border(
-                        bottom: BorderSide(
-                          color: isSelected
-                              ? BreathCareColors.primary
-                              : Colors.transparent,
-                          width: 2.5,
-                        ),
-                      ),
-                    ),
-                    alignment: Alignment.center,
-                    child: Text(
-                      context.tr(tabTitles[index]),
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 11.5,
-                        height: 1.2,
-                        fontWeight: isSelected
-                            ? FontWeight.bold
-                            : FontWeight.w500,
-                        color: isSelected
-                            ? BreathCareColors.primaryDark
-                            : BreathCareColors.textSecondary,
-                      ),
-                    ),
-                  ),
-                ),
-              );
-            }),
-          ),
-        ),
-      ),
-    );
-  }
+  State<_AnalysisPhoto> createState() => _AnalysisPhotoState();
 }
 
-class _OverviewAndSeverityTab extends StatelessWidget {
-  final FullAssessmentResult result;
-
-  const _OverviewAndSeverityTab({required this.result});
-
+class _AnalysisPhotoState extends State<_AnalysisPhoto> {
+  bool _open = false;
   @override
   Widget build(BuildContext context) {
-    final levels = BreathCareColors.levelLut;
-    final levelColor = levels[result.severityLevel.clamp(0, levels.length - 1)];
-
+    final data = widget.result.tongueSegmentation;
+    final regions = widget.result.tongueRegions;
+    final available =
+        widget.image != null ||
+        regions.isNotEmpty ||
+        data?.coatingColorEstimate != null ||
+        data?.tongueExpert != null ||
+        data?.totalCoveragePercent != null;
+    final hint = !available
+        ? 'Chưa có ảnh phân tích'
+        : _open
+        ? 'Thu gọn'
+        : widget.image == null
+        ? 'Xem dữ liệu đã lưu'
+        : 'Nhấn để xem';
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
-        _ResultCard(
-          padding: 20,
-          child: Column(
-            children: [
-              Text(
-                context.tr(
-                  result.isFollowUp
-                      ? 'TIẾN TRIỂN TỰ ĐÁNH GIÁ'
-                      : result.usesWeightedQuestionnaire
-                      ? 'MỨC NGUY CƠ ƯỚC TÍNH'
-                      : 'MỨC ĐỘ HÔI MIỆNG ƯỚC TÍNH',
-                ),
-                style: const TextStyle(
-                  fontSize: 12,
-                  fontWeight: FontWeight.bold,
-                  color: BreathCareColors.textSecondary,
-                  letterSpacing: 1.0,
-                ),
-              ),
-              const SizedBox(height: 16),
-              Container(
+        Semantics(
+          button: available,
+          expanded: available ? _open : null,
+          child: Material(
+            color: BreathCareColors.surface,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(16),
+              side: const BorderSide(color: BreathCareColors.border),
+            ),
+            clipBehavior: Clip.antiAlias,
+            child: InkWell(
+              onTap: available ? () => setState(() => _open = !_open) : null,
+              child: Padding(
                 padding: const EdgeInsets.symmetric(
                   horizontal: 16,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: levelColor.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                  border: Border.all(color: levelColor.withValues(alpha: 0.3)),
+                  vertical: 12,
                 ),
                 child: Row(
-                  mainAxisSize: MainAxisSize.min,
                   children: [
-                    Container(
-                      width: 10,
-                      height: 10,
+                    DecoratedBox(
                       decoration: BoxDecoration(
-                        color: levelColor,
-                        shape: BoxShape.circle,
+                        color: BreathCareColors.primaryTint,
+                        borderRadius: BorderRadius.circular(12),
                       ),
-                    ),
-                    const SizedBox(width: 8),
-                    Flexible(
-                      child: Text(
-                        context.tr(result.severityTitle),
-                        style: TextStyle(
-                          fontSize: 15,
-                          fontWeight: FontWeight.bold,
-                          color: levelColor,
+                      child: Padding(
+                        padding: const EdgeInsets.all(10),
+                        child: Icon(
+                          widget.image != null
+                              ? Icons.image_outlined
+                              : Icons.image_not_supported_outlined,
+                          color: BreathCareColors.primary,
+                          size: 22,
                         ),
                       ),
                     ),
-                  ],
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // 2. Giải thích AI
-        _ResultCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.auto_awesome,
-                    size: 18,
-                    color: BreathCareColors.primary,
-                  ),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      context.tr('Kết quả này có ý nghĩa gì?'),
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: BreathCareColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              Text(
-                context.tr(
-                  [
-                    if (result.consultationIntro.isNotEmpty)
-                      result.consultationIntro,
-                    assessmentOverview(result),
-                  ].join('\n\n'),
-                ),
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: BreathCareColors.textPrimary,
-                  height: 1.54,
-                ),
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.all(10),
-                decoration: BoxDecoration(
-                  color: BreathCareColors.background,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Icon(
-                      Icons.info,
-                      size: 14,
-                      color: BreathCareColors.textMuted,
-                    ),
-                    SizedBox(width: 6),
+                    const SizedBox(width: 12),
                     Expanded(
-                      child: Text(
-                        context.tr(
-                          'Kết quả dựa trên ảnh và câu trả lời của bạn. Đây là thông tin tham khảo.',
-                        ),
-                        style: TextStyle(
-                          fontSize: 11,
-                          color: BreathCareColors.textSecondary,
-                          height: 1.36,
-                        ),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            context.tr('Ảnh phân tích'),
+                            style: _sectionStyle,
+                          ),
+                          const SizedBox(height: 2),
+                          Text(
+                            context.tr(hint),
+                            style: TextStyle(
+                              fontWeight: FontWeight.w500,
+                              fontSize: 13,
+                              color: available
+                                  ? BreathCareColors.primary
+                                  : BreathCareColors.textSecondary,
+                            ),
+                          ),
+                        ],
                       ),
                     ),
+                    if (available)
+                      Icon(
+                        _open ? Icons.expand_less : Icons.expand_more_rounded,
+                        color: BreathCareColors.primary,
+                      ),
                   ],
                 ),
               ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 16),
-
-        // 3. Yếu tố nên chú ý
-        if (result.causeAnalysis.isNotEmpty)
-          _ResultCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                Text(
-                  context.tr('Yếu tố nên chú ý'),
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: BreathCareColors.textPrimary,
-                  ),
-                ),
-                const SizedBox(height: 14),
-                for (var i = 0; i < result.causeAnalysis.length; i++) ...[
-                  if (i > 0) const SizedBox(height: 14),
-                  Text(
-                    context.tr(
-                      assessmentDisplayText(result.causeAnalysis[i].causeName),
-                    ),
-                    style: const TextStyle(
-                      fontSize: 13,
-                      fontWeight: FontWeight.w600,
-                      color: BreathCareColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    context.tr(
-                      assessmentDisplayText(
-                        result.causeAnalysis[i].description,
-                      ),
-                    ),
-                    style: const TextStyle(
-                      fontSize: 12,
-                      color: BreathCareColors.textSecondary,
-                      height: 1.35,
-                    ),
-                  ),
-                ],
-              ],
             ),
           ),
-        if (result.causeAnalysis.isNotEmpty) const SizedBox(height: 16),
-
-        // 4. Khuyến nghị cá thể hóa
-        _ResultCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Row(
-                children: [
-                  Icon(
-                    Icons.volunteer_activism,
-                    size: 18,
-                    color: BreathCareColors.primary,
-                  ),
-                  SizedBox(width: 8),
-                  Expanded(
-                    child: Text(
-                      context.tr('Gợi ý dành cho bạn'),
-                      style: TextStyle(
-                        fontSize: 15,
-                        fontWeight: FontWeight.w600,
-                        color: BreathCareColors.textPrimary,
-                      ),
-                    ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 10),
-              if (result.consultationBranch.isNotEmpty) ...[
-                for (final step in result.treatmentAdviceSteps)
-                  Padding(
-                    padding: const EdgeInsets.only(bottom: 8),
-                    child: Text('• $step'),
-                  ),
-                const Divider(),
-                Text(
-                  context.tr('Đánh giá lại sau ${result.nextRecheckDays} ngày'),
-                  style: const TextStyle(fontWeight: FontWeight.w600),
-                ),
-                const SizedBox(height: 8),
-              ],
-              Text(
-                context.tr(
-                  assessmentDisplayText(result.personalizedRecommendation),
-                ),
-                style: const TextStyle(
-                  fontSize: 13,
-                  color: BreathCareColors.textPrimary,
-                  height: 1.48,
-                ),
-              ),
-            ],
-          ),
         ),
+        if (_open && available) ...[
+          const SizedBox(height: 12),
+          if (widget.image == null ||
+              (widget.history && data?.gridFrame.length != 4))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                context.tr(
+                  widget.image == null
+                      ? 'Lần đánh giá này chưa có ảnh phân tích được lưu.'
+                      : 'Ảnh cũ thiếu khung định hướng. Hãy đánh giá lại để xác nhận cuống và đầu lưỡi.',
+                ),
+                style: _bodyStyle,
+              ),
+            ),
+          _TongueWTCIAnalysisTab(
+            regions: regions,
+            modelOutput: data,
+            capturedImage: widget.image,
+            overlayImage: widget.overlay,
+          ),
+        ],
       ],
     );
   }
 }
 
-// Hiển thị màu ước tính và độ phủ rêu toàn lưỡi cùng sáu vùng.
+const _sectionStyle = TextStyle(
+  fontSize: 16,
+  height: 1.3,
+  fontWeight: FontWeight.w700,
+  color: BreathCareColors.textPrimary,
+);
+const _bodyStyle = TextStyle(
+  fontSize: 14,
+  height: 1.5,
+  color: BreathCareColors.textSecondary,
+);
+
+class _ReportSection extends StatelessWidget {
+  const _ReportSection(this.title, this.icon, this.children);
+  final String title;
+  final IconData icon;
+  final List<Widget> children;
+  @override
+  Widget build(BuildContext context) => Padding(
+    padding: const EdgeInsets.only(top: 12),
+    child: _ResultCard(
+      padding: 16,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          Row(
+            children: [
+              Icon(icon, size: 20, color: BreathCareColors.primary),
+              const SizedBox(width: 9),
+              Expanded(
+                child: Semantics(
+                  header: true,
+                  child: Text(context.tr(title), style: _sectionStyle),
+                ),
+              ),
+            ],
+          ),
+          const SizedBox(height: 10),
+          ...children,
+        ],
+      ),
+    ),
+  );
+}
+
+class _SeverityPanel extends StatelessWidget {
+  const _SeverityPanel(this.result, this.personLabel);
+  final FullAssessmentResult result;
+  final String? personLabel;
+
+  @override
+  Widget build(BuildContext context) {
+    final incomplete =
+        result.usesWeightedQuestionnaire &&
+        !result.isFollowUp &&
+        result.imageRiskScore == null;
+    final color = incomplete
+        ? BreathCareColors.textSecondary
+        : result.isFollowUp
+        ? BreathCareColors.primary
+        : const [
+            Color(0xFF176A50),
+            Color(0xFF785B0C),
+            Color(0xFF9C3D12),
+            Color(0xFFAC3029),
+          ][result.severityLevel.clamp(0, 3)];
+    return Container(
+      padding: const EdgeInsets.all(17),
+      decoration: BoxDecoration(
+        borderRadius: BorderRadius.circular(18),
+        border: Border.all(color: color.withValues(alpha: .20)),
+        gradient: LinearGradient(
+          colors: [
+            Color.alphaBlend(color.withValues(alpha: .095), Colors.white),
+            Colors.white,
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.stretch,
+        children: [
+          if (personLabel?.trim().isNotEmpty == true) ...[
+            Text(
+              personLabel!,
+              style: const TextStyle(
+                fontSize: 13,
+                fontWeight: FontWeight.w600,
+                color: BreathCareColors.textSecondary,
+              ),
+            ),
+            const SizedBox(height: 10),
+          ],
+          Row(
+            children: [
+              CircleAvatar(
+                radius: 22,
+                backgroundColor: color.withValues(alpha: .10),
+                child: Icon(
+                  incomplete
+                      ? Icons.info_outline
+                      : result.isFollowUp
+                      ? Icons.timeline
+                      : Icons.health_and_safety_outlined,
+                  color: color,
+                  size: 25,
+                ),
+              ),
+              const SizedBox(width: 13),
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      context.tr(
+                        result.isFollowUp ? 'Tiến triển tự đánh giá' : 'Mức độ',
+                      ),
+                      style: const TextStyle(
+                        fontSize: 13,
+                        fontWeight: FontWeight.w500,
+                        color: BreathCareColors.textSecondary,
+                      ),
+                    ),
+                    const SizedBox(height: 3),
+                    Semantics(
+                      header: true,
+                      child: Text(
+                        context.tr(result.severityTitle),
+                        style: TextStyle(
+                          color: color,
+                          fontSize: 20,
+                          fontWeight: FontWeight.w700,
+                          height: 1.2,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ],
+          ),
+          if (result.hasRedFlag) ...[
+            const Divider(height: 24),
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                const Icon(
+                  Icons.warning_amber_rounded,
+                  size: 19,
+                  color: BreathCareColors.alertText,
+                ),
+                const SizedBox(width: 8),
+                Expanded(
+                  child: Text(
+                    context.tr(
+                      'Kết quả ghi nhận dấu hiệu cần được bác sĩ kiểm tra.',
+                    ),
+                    style: _bodyStyle.copyWith(
+                      color: BreathCareColors.alertText,
+                      fontWeight: FontWeight.w600,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ],
+        ],
+      ),
+    );
+  }
+}
+
+class _ResultReport extends StatefulWidget {
+  const _ResultReport({
+    super.key,
+    required this.result,
+    this.personLabel,
+    this.photo,
+    this.onGuide,
+    this.onCalendar,
+    this.onVisit,
+  });
+  final FullAssessmentResult result;
+  final String? personLabel;
+  final Widget? photo;
+  final VoidCallback? onGuide;
+  final VoidCallback? onCalendar;
+  final VoidCallback? onVisit;
+
+  @override
+  State<_ResultReport> createState() => _ResultReportState();
+}
+
+class _ResultReportState extends State<_ResultReport> {
+  bool _showAll = false;
+  @override
+  Widget build(BuildContext context) {
+    final r = widget.result;
+    final analysis = r.usesWeightedQuestionnaire
+        ? assessmentDisplayText(r.aiExplanation.trim())
+        : '';
+    final meaning = r.consultationIntro.trim().isNotEmpty
+        ? r.consultationIntro.trim()
+        : r.usesWeightedQuestionnaire
+        ? ''
+        : assessmentOverview(r);
+    final recommendation = assessmentDisplayText(
+      r.personalizedRecommendation.trim(),
+    );
+    final steps = r.treatmentAdviceSteps
+        .map((s) => assessmentDisplayText(s.trim()))
+        .where((s) => s.isNotEmpty && s != recommendation)
+        .toSet();
+    final details = r.tongueSegmentation?.posteriorCoveragePercent;
+    const limit = 3;
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.stretch,
+      children: [
+        _SeverityPanel(r, widget.personLabel),
+        if (widget.photo != null) ...[
+          const SizedBox(height: 12),
+          widget.photo!,
+        ],
+        _ReportSection('Phân tích kết quả', Icons.assignment_outlined, [
+          if (analysis.isNotEmpty)
+            Text(context.tr(analysis), style: _bodyStyle)
+          else if (details != null && details.isFinite)
+            Text(
+              context.tr(
+                'Độ phủ rêu phần sau lưỡi · ${details.toStringAsFixed(1).replaceAll('.', ',')}%',
+              ),
+              style: _bodyStyle,
+            )
+          else if (r.causeAnalysis.isEmpty)
+            Text(
+              context.tr('Chưa đủ dữ liệu để phân tích chi tiết.'),
+              style: _bodyStyle,
+            ),
+          for (final cause in r.causeAnalysis) ...[
+            if (cause != r.causeAnalysis.first ||
+                analysis.isNotEmpty ||
+                details != null)
+              const SizedBox(height: 10),
+            Text(
+              context.tr(assessmentDisplayText(cause.causeName)),
+              style: _bodyStyle.copyWith(
+                color: BreathCareColors.textPrimary,
+                fontWeight: FontWeight.w600,
+              ),
+            ),
+            Text(
+              context.tr(assessmentDisplayText(cause.description)),
+              style: _bodyStyle,
+            ),
+          ],
+        ]),
+        _ReportSection('Kết quả này có ý nghĩa gì?', Icons.info_outline, [
+          if (meaning.isNotEmpty) ...[
+            Text(context.tr(assessmentDisplayText(meaning)), style: _bodyStyle),
+            const SizedBox(height: 8),
+          ],
+          Text(
+            context.tr(
+              r.isFollowUp
+                  ? 'Kết quả theo dõi cho biết thay đổi so với lần đánh giá trước.'
+                  : 'Kết quả dựa trên ảnh và câu trả lời của bạn. Đây là thông tin tham khảo.',
+            ),
+            style: meaning.isEmpty
+                ? _bodyStyle
+                : _bodyStyle.copyWith(
+                    fontSize: 12.5,
+                    color: BreathCareColors.textMuted,
+                  ),
+          ),
+        ]),
+        _ReportSection('Gợi ý dành cho bạn', Icons.volunteer_activism, [
+          if (recommendation.isNotEmpty)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 10),
+              child: Text(
+                context.tr(recommendation),
+                style: _bodyStyle.copyWith(
+                  fontWeight: FontWeight.w600,
+                  color: BreathCareColors.textPrimary,
+                ),
+              ),
+            ),
+          for (final step in steps.take(_showAll ? steps.length : limit))
+            Padding(
+              padding: const EdgeInsets.only(bottom: 9),
+              child: Row(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  const Padding(
+                    padding: EdgeInsets.only(top: 7, right: 10),
+                    child: DecoratedBox(
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        color: BreathCareColors.primary,
+                      ),
+                      child: SizedBox.square(dimension: 6),
+                    ),
+                  ),
+                  Expanded(child: Text(context.tr(step), style: _bodyStyle)),
+                ],
+              ),
+            ),
+          if (steps.length > limit)
+            Align(
+              alignment: Alignment.centerLeft,
+              child: TextButton.icon(
+                onPressed: () => setState(() => _showAll = !_showAll),
+                icon: Icon(
+                  _showAll ? Icons.expand_less : Icons.expand_more_rounded,
+                ),
+                label: Text(
+                  context.tr(
+                    _showAll ? 'Thu gọn' : 'Xem thêm (${steps.length - limit})',
+                  ),
+                ),
+              ),
+            ),
+          Container(
+            padding: const EdgeInsets.all(12),
+            decoration: BoxDecoration(
+              color: BreathCareColors.primaryTint,
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Row(
+              children: [
+                const Icon(
+                  Icons.calendar_today_outlined,
+                  size: 18,
+                  color: BreathCareColors.primary,
+                ),
+                const SizedBox(width: 10),
+                Expanded(
+                  child: Text(
+                    context.tr('Đánh giá lại sau ${r.nextRecheckDays} ngày'),
+                    style: _bodyStyle.copyWith(
+                      fontWeight: FontWeight.w600,
+                      color: BreathCareColors.primaryDark,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+          if (widget.onGuide != null ||
+              widget.onVisit != null ||
+              widget.onCalendar != null) ...[
+            const SizedBox(height: 8),
+            for (final (title, callback) in [
+              ('Hướng dẫn chải lưỡi', widget.onGuide),
+              ('Hướng dẫn đi khám', widget.onVisit),
+              ('Lịch chăm sóc', widget.onCalendar),
+            ])
+              if (callback != null)
+                TextButton(
+                  onPressed: callback,
+                  child: Row(
+                    children: [
+                      Expanded(child: Text(context.tr(title))),
+                      const Icon(Icons.chevron_right, size: 20),
+                    ],
+                  ),
+                ),
+          ],
+        ]),
+      ],
+    );
+  }
+}
+
 class _TongueWTCIAnalysisTab extends StatelessWidget {
   final List<TongueRegionWTCI> regions;
   final TongueSegmentationModelOutput? modelOutput;
   final ui.Image? capturedImage;
   final ui.Image? overlayImage;
-  final ui.Image? coatingOnlyOverlayImage;
 
   const _TongueWTCIAnalysisTab({
     required this.regions,
     required this.modelOutput,
     required this.capturedImage,
     required this.overlayImage,
-    required this.coatingOnlyOverlayImage,
   });
 
   @override
@@ -584,55 +739,60 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
             image: capturedImage!,
             modelOutput:
                 modelOutput ?? TongueSegmentationModelOutput(regions: regions),
-            overlay: coatingOnlyOverlayImage ?? overlayImage,
+            overlay: overlayImage,
             showBoundingBox: true,
             zoomToTongue: true,
             enableLayerSettings: true,
           ),
           const SizedBox(height: 16),
         ],
-        if (coatingColor != null) ...[
+        if (coatingColor != null || modelOutput?.tongueExpert != null) ...[
           _ResultCard(
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  context.tr('Màu rêu lưỡi (ước tính)'),
-                  style: TextStyle(
-                    fontSize: 15,
-                    fontWeight: FontWeight.w600,
-                    color: BreathCareColors.textPrimary,
+                if (coatingColor != null) ...[
+                  Text(
+                    context.tr('Màu rêu lưỡi (ước tính)'),
+                    style: TextStyle(
+                      fontSize: 15,
+                      fontWeight: FontWeight.w600,
+                      color: BreathCareColors.textPrimary,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 8),
-                Text(
-                  coatingColor.displayLabel
-                      .split(', ')
-                      .map(context.tr)
-                      .join(', '),
-                  key: const ValueKey('coating-color-result'),
-                  style: const TextStyle(
-                    fontSize: 17,
-                    fontWeight: FontWeight.w600,
-                    color: BreathCareColors.primaryDark,
+                  const SizedBox(height: 8),
+                  Text(
+                    coatingColor.displayLabel
+                        .split(', ')
+                        .map(context.tr)
+                        .join(', '),
+                    key: const ValueKey('coating-color-result'),
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.w600,
+                      color: BreathCareColors.primaryDark,
+                    ),
                   ),
-                ),
-                const SizedBox(height: 6),
-                Text(
-                  context.tr(
-                    coatingColor.status == CoatingColorStatus.estimated
-                        ? 'Ước tính màu trên toàn lưỡi. Kết quả đang thử nghiệm và có thể chưa chính xác.'
-                        : coatingColor.status == CoatingColorStatus.uncertain
-                        ? 'Ảnh chưa cho kết quả màu rõ. Bạn có thể chụp lại với ánh sáng đều.'
-                        : 'Chưa phân tích được màu trên ảnh này. Các kết quả khác vẫn được lưu.',
+                  const SizedBox(height: 6),
+                  Text(
+                    context.tr(
+                      coatingColor.status == CoatingColorStatus.estimated
+                          ? 'Ước tính màu trên toàn lưỡi. Kết quả đang thử nghiệm và có thể chưa chính xác.'
+                          : coatingColor.status == CoatingColorStatus.uncertain
+                          ? 'Ảnh chưa cho kết quả màu rõ. Bạn có thể chụp lại với ánh sáng đều.'
+                          : 'Chưa phân tích được màu trên ảnh này. Các kết quả khác vẫn được lưu.',
+                    ),
+                    style: const TextStyle(fontSize: 12, height: 1.5),
                   ),
-                  style: const TextStyle(fontSize: 12, height: 1.5),
-                ),
+                ],
                 if (modelOutput?.tongueExpert case final expert?) ...[
-                  const Divider(height: 24),
+                  if (coatingColor != null) const Divider(height: 24),
                   Text(
                     context.tr('TonguExpert · Ước tính tham khảo'),
-                    style: const TextStyle(fontSize: 14, fontWeight: FontWeight.w600),
+                    style: const TextStyle(
+                      fontSize: 14,
+                      fontWeight: FontWeight.w600,
+                    ),
                   ),
                   const SizedBox(height: 6),
                   Text(
@@ -647,7 +807,9 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
                   ),
                   const SizedBox(height: 4),
                   Text(
-                    context.tr('Mô hình thử nghiệm ước tính trên toàn lưỡi. Kết quả có thể khác phép đo theo vùng và không ảnh hưởng đến điểm nguy cơ.'),
+                    context.tr(
+                      'Ước tính thử nghiệm trên toàn lưỡi có thể khác kết quả đo theo vùng.',
+                    ),
                     style: const TextStyle(fontSize: 12, height: 1.5),
                   ),
                 ],
@@ -656,15 +818,17 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
           ),
           const SizedBox(height: 16),
         ],
-        _ResultCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  Expanded(
-                    child: Text(
+        if (regions.isNotEmpty || totalCov != null)
+          _ResultCard(
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Wrap(
+                  spacing: 8,
+                  runSpacing: 6,
+                  alignment: WrapAlignment.spaceBetween,
+                  children: [
+                    Text(
                       context.tr('Rêu lưỡi theo từng vùng'),
                       style: TextStyle(
                         fontSize: 15,
@@ -672,124 +836,128 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
                         color: BreathCareColors.textPrimary,
                       ),
                     ),
-                  ),
-                  if (totalCov != null)
-                    Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 8,
-                        vertical: 4,
-                      ),
-                      decoration: BoxDecoration(
-                        color: BreathCareColors.primaryTint,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: BreathCareColors.primaryContainer,
+                    if (totalCov != null)
+                      Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 8,
+                          vertical: 4,
                         ),
-                      ),
-                      child: Text(
-                        context.tr('Toàn lưỡi ${totalCov.toStringAsFixed(1)}%'),
-                        style: const TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: BreathCareColors.primaryDark,
-                        ),
-                      ),
-                    ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              Container(
-                padding: const EdgeInsets.symmetric(
-                  horizontal: 10,
-                  vertical: 8,
-                ),
-                decoration: BoxDecoration(
-                  color: BreathCareColors.background,
-                  borderRadius: BorderRadius.circular(8),
-                ),
-                child: Row(
-                  children: [
-                    Expanded(
-                      flex: 20,
-                      child: Text(
-                        context.tr('Vùng trên lưỡi'),
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: BreathCareColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                    Expanded(
-                      flex: 13,
-                      child: Text(
-                        context.tr('Độ phủ'),
-                        textAlign: TextAlign.end,
-                        style: TextStyle(
-                          fontSize: 11,
-                          fontWeight: FontWeight.bold,
-                          color: BreathCareColors.textSecondary,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              for (final region in regions) ...[
-                Container(
-                  margin: const EdgeInsets.symmetric(vertical: 4),
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 8,
-                  ),
-                  decoration: BoxDecoration(
-                    borderRadius: BorderRadius.circular(8),
-                    border: Border.all(
-                      color: Color(
-                        CoatingCoverageDisplay.color(
-                          region.coatingCoveragePercentage,
-                        ),
-                      ),
-                      width: 1.5,
-                    ),
-                  ),
-                  child: Row(
-                    children: [
-                      Expanded(
-                        flex: 20,
-                        child: Text(
-                          context.tr(assessmentDisplayText(region.regionName)),
-                          style: const TextStyle(
-                            fontSize: 13,
-                            fontWeight: FontWeight.w600,
-                            color: BreathCareColors.textPrimary,
+                        decoration: BoxDecoration(
+                          color: BreathCareColors.primaryTint,
+                          borderRadius: BorderRadius.circular(8),
+                          border: Border.all(
+                            color: BreathCareColors.primaryContainer,
                           ),
                         ),
-                      ),
-                      Expanded(
-                        flex: 13,
                         child: Text(
                           context.tr(
-                            CoatingCoverageDisplay.percent(
-                              region.coatingCoveragePercentage,
-                            ),
+                            'Toàn lưỡi ${totalCov.toStringAsFixed(1)}%',
                           ),
-                          textAlign: TextAlign.end,
                           style: const TextStyle(
-                            fontSize: 14,
+                            fontSize: 11,
                             fontWeight: FontWeight.bold,
-                            color: BreathCareColors.textPrimary,
+                            color: BreathCareColors.primaryDark,
                           ),
                         ),
                       ),
-                    ],
-                  ),
+                  ],
                 ),
-                const Divider(height: 1, color: BreathCareColors.border),
+                if (regions.isNotEmpty) const SizedBox(height: 12),
+                if (regions.isNotEmpty)
+                  Container(
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      color: BreathCareColors.background,
+                      borderRadius: BorderRadius.circular(8),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 20,
+                          child: Text(
+                            context.tr('Vùng trên lưỡi'),
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: BreathCareColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 13,
+                          child: Text(
+                            context.tr('Độ phủ'),
+                            textAlign: TextAlign.end,
+                            style: TextStyle(
+                              fontSize: 11,
+                              fontWeight: FontWeight.bold,
+                              color: BreathCareColors.textSecondary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                for (final region in regions) ...[
+                  Container(
+                    margin: const EdgeInsets.symmetric(vertical: 4),
+                    padding: const EdgeInsets.symmetric(
+                      horizontal: 10,
+                      vertical: 8,
+                    ),
+                    decoration: BoxDecoration(
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: Color(
+                          CoatingCoverageDisplay.color(
+                            region.coatingCoveragePercentage,
+                          ),
+                        ),
+                        width: 1.5,
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        Expanded(
+                          flex: 20,
+                          child: Text(
+                            context.tr(
+                              assessmentDisplayText(region.regionName),
+                            ),
+                            style: const TextStyle(
+                              fontSize: 13,
+                              fontWeight: FontWeight.w600,
+                              color: BreathCareColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                        Expanded(
+                          flex: 13,
+                          child: Text(
+                            context.tr(
+                              CoatingCoverageDisplay.percent(
+                                region.coatingCoveragePercentage,
+                              ),
+                            ),
+                            textAlign: TextAlign.end,
+                            style: const TextStyle(
+                              fontSize: 14,
+                              fontWeight: FontWeight.bold,
+                              color: BreathCareColors.textPrimary,
+                            ),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                  const Divider(height: 1, color: BreathCareColors.border),
+                ],
               ],
-            ],
+            ),
           ),
-        ),
       ],
     );
   }
@@ -1432,8 +1600,7 @@ class _ResultBottomFooter extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return Container(
-      width: double.infinity,
+    return DecoratedBox(
       decoration: const BoxDecoration(
         color: BreathCareColors.surface,
         border: Border(top: BorderSide(color: BreathCareColors.border)),
@@ -1446,95 +1613,95 @@ class _ResultBottomFooter extends StatelessWidget {
               maxWidth: BreathCareColors.maxContentWidth,
             ),
             child: Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 18, vertical: 12),
-              child: Row(
-                children: [
-                  Expanded(
-                    flex: 10,
-                    child: Material(
-                      color: BreathCareColors.surface,
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        onTap: onStartNewAssessment,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 46),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 12,
-                            vertical: 12,
+              padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+              child: LayoutBuilder(
+                builder: (context, constraints) {
+                  final compact =
+                      constraints.maxWidth <
+                      MediaQuery.textScalerOf(context).scale(14) * 20;
+                  Widget action(
+                    String label,
+                    IconData icon,
+                    VoidCallback callback, {
+                    required bool primary,
+                  }) {
+                    final color = primary
+                        ? BreathCareColors.primary
+                        : BreathCareColors.surface;
+                    final ink = primary
+                        ? Colors.white
+                        : BreathCareColors.primaryDark;
+                    return Expanded(
+                      flex: compact ? (primary ? 11 : 10) : (primary ? 13 : 10),
+                      child: Material(
+                        color: color,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(13),
+                          side: BorderSide(
+                            color: primary
+                                ? color
+                                : BreathCareColors.borderStrong,
                           ),
-                          decoration: BoxDecoration(
-                            borderRadius: BorderRadius.circular(12),
-                            border: Border.all(color: BreathCareColors.border),
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.refresh,
-                                size: 16,
-                                color: BreathCareColors.textSecondary,
+                        ),
+                        clipBehavior: Clip.antiAlias,
+                        child: InkWell(
+                          onTap: callback,
+                          child: ConstrainedBox(
+                            constraints: const BoxConstraints(minHeight: 48),
+                            child: Padding(
+                              padding: EdgeInsets.symmetric(
+                                horizontal: compact ? 6 : 9,
+                                vertical: 10,
                               ),
-                              SizedBox(width: 6),
-                              Flexible(
-                                child: Text(
-                                  context.tr('Đánh giá lại'),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w500,
-                                    color: BreathCareColors.textSecondary,
+                              child: Row(
+                                mainAxisAlignment: MainAxisAlignment.center,
+                                children: [
+                                  if (!compact) ...[
+                                    Icon(icon, size: 18, color: ink),
+                                    const SizedBox(width: 7),
+                                  ],
+                                  Flexible(
+                                    child: Text(
+                                      context.tr(label),
+                                      textAlign: TextAlign.center,
+                                      style: TextStyle(
+                                        color: ink,
+                                        fontSize: 14,
+                                        height: 1.25,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
                                   ),
-                                ),
+                                ],
                               ),
-                            ],
+                            ),
                           ),
                         ),
                       ),
-                    ),
-                  ),
-                  const SizedBox(width: 10),
-                  Expanded(
-                    flex: 18,
-                    child: Material(
-                      color: BreathCareColors.primary,
-                      borderRadius: BorderRadius.circular(12),
-                      child: InkWell(
-                        onTap: onOpenConsultation,
-                        borderRadius: BorderRadius.circular(12),
-                        child: Container(
-                          constraints: const BoxConstraints(minHeight: 46),
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 16,
-                            vertical: 12,
-                          ),
-                          child: Row(
-                            mainAxisAlignment: MainAxisAlignment.center,
-                            children: [
-                              Icon(
-                                Icons.medical_services,
-                                size: 16,
-                                color: Colors.white,
-                              ),
-                              SizedBox(width: 8),
-                              Flexible(
-                                child: Text(
-                                  context.tr('Liên hệ bác sĩ'),
-                                  textAlign: TextAlign.center,
-                                  style: TextStyle(
-                                    fontSize: 13.5,
-                                    fontWeight: FontWeight.w600,
-                                    color: Colors.white,
-                                  ),
-                                ),
-                              ),
-                            ],
-                          ),
+                    );
+                  }
+
+                  return IntrinsicHeight(
+                    child: Row(
+                      crossAxisAlignment: CrossAxisAlignment.stretch,
+                      children: [
+                        action(
+                          'Đánh giá lại',
+                          Icons.refresh,
+                          onStartNewAssessment,
+                          primary: false,
                         ),
-                      ),
+                        const SizedBox(width: 10),
+                        action(
+                          'Liên hệ bác sĩ',
+                          Icons.medical_services,
+                          onOpenConsultation,
+                          primary: true,
+                        ),
+                      ],
                     ),
-                  ),
-                ],
+                  );
+                },
               ),
             ),
           ),
@@ -1580,11 +1747,13 @@ class BreathCareConsultationPage extends StatelessWidget {
                   child: SingleChildScrollView(
                     padding: const EdgeInsets.all(18),
                     child: result.usesWeightedQuestionnaire
-                        ? _WeightedConsultation(
+                        ? _ResultReport(
                             result: result,
-                            person: person,
-                            onContactDoctor: onShowVisitGuidance,
-                            onOpenCareSchedule: onOpenCareSchedule,
+                            personLabel: person == null
+                                ? context.tr('Tư vấn sau đánh giá')
+                                : context.tr('Chào ${person!.name}'),
+                            onVisit: onShowVisitGuidance,
+                            onCalendar: onOpenCareSchedule,
                           )
                         : _TreatmentConsultation(
                             result: result,
@@ -1598,157 +1767,6 @@ class BreathCareConsultationPage extends StatelessWidget {
           ),
         ],
       ),
-    );
-  }
-}
-
-// Chỉ lượt đầy đủ có đủ điểm thành phần mới hiện tổng trên 100.
-class _WeightedConsultation extends StatelessWidget {
-  const _WeightedConsultation({
-    required this.result,
-    required this.person,
-    required this.onContactDoctor,
-    this.onOpenCareSchedule,
-  });
-
-  final FullAssessmentResult result;
-  final AssessmentPerson? person;
-  final VoidCallback onContactDoctor;
-  final VoidCallback? onOpenCareSchedule;
-
-  String _format(double value) => value
-      .toStringAsFixed(3)
-      .replaceFirst(RegExp(r'\.?0+$'), '')
-      .replaceAll('.', ',');
-
-  @override
-  Widget build(BuildContext context) {
-    final name = person?.name;
-    final occupation = person?.occupation ?? '';
-    final total = result.weightedTotal;
-    final title = Theme.of(context).textTheme.titleMedium;
-    return Column(
-      crossAxisAlignment: CrossAxisAlignment.stretch,
-      children: [
-        _ResultCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                name == null
-                    ? context.tr('Tư vấn sau đánh giá')
-                    : context.tr('Chào $name'),
-                style: title,
-              ),
-              if (occupation.isNotEmpty) Text(occupation),
-              if (result.consultationIntro.isNotEmpty) ...[
-                const SizedBox(height: 8),
-                Text(context.tr(result.consultationIntro)),
-              ],
-              const SizedBox(height: 12),
-              if (total != null)
-                Text(
-                  context.tr('$total / 100 điểm'),
-                  style: Theme.of(context).textTheme.headlineMedium,
-                ),
-              Text(context.tr(result.severityTitle), style: title),
-              const SizedBox(height: 12),
-              for (final (label, score, maximum) in [
-                ('Ảnh lưỡi', result.imageRiskScore, 35),
-                if (!result.isFollowUp)
-                  ('Khoang miệng', result.oralRiskScore, 45),
-                if (!result.isFollowUp)
-                  ('Ngoài miệng và thói quen', result.extraOralRiskScore, 20),
-              ]) ...[
-                Row(
-                  children: [
-                    Expanded(child: Text(context.tr(label))),
-                    Text(
-                      context.tr(
-                        score == null
-                            ? 'Chưa có điểm'
-                            : '${_format(score)} / $maximum',
-                      ),
-                    ),
-                  ],
-                ),
-                if (score != null) ...[
-                  const SizedBox(height: 4),
-                  LinearProgressIndicator(
-                    value: (score / maximum).clamp(0.0, 1.0),
-                  ),
-                ],
-                const SizedBox(height: 10),
-              ],
-              Text(
-                context.tr(
-                  result.isFollowUp
-                      ? 'Kết quả theo dõi cho biết thay đổi so với lần đánh giá trước.'
-                      : 'Điểm sàng lọc mang tính tham khảo.',
-                ),
-              ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        _ResultCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                context.tr(
-                  result.isFollowUp
-                      ? 'Thay đổi từ lần trước'
-                      : 'Yếu tố cần chú ý',
-                ),
-                style: title,
-              ),
-              const SizedBox(height: 8),
-              Text(context.tr(result.aiExplanation)),
-              const SizedBox(height: 12),
-              Text(context.tr('Việc nên làm'), style: title),
-              for (final step in result.treatmentAdviceSteps)
-                Padding(
-                  padding: const EdgeInsets.only(top: 8),
-                  child: Text('• $step'),
-                ),
-            ],
-          ),
-        ),
-        const SizedBox(height: 12),
-        _ResultCard(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(context.tr('Khám và theo dõi'), style: title),
-              const SizedBox(height: 8),
-              Text(context.tr(result.personalizedRecommendation)),
-              const SizedBox(height: 8),
-              Text(
-                context.tr(
-                  'Đánh giá lại sau ${result.nextRecheckDays} ngày để so sánh kết quả.',
-                ),
-              ),
-              const SizedBox(height: 10),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                children: [
-                  OutlinedButton(
-                    onPressed: onContactDoctor,
-                    child: Text(context.tr('Hướng dẫn đi khám')),
-                  ),
-                  if (onOpenCareSchedule != null)
-                    TextButton(
-                      onPressed: onOpenCareSchedule,
-                      child: Text(context.tr('Lịch chăm sóc')),
-                    ),
-                ],
-              ),
-            ],
-          ),
-        ),
-      ],
     );
   }
 }

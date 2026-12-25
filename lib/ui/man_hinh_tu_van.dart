@@ -122,18 +122,8 @@ class _SharedAssessment {
       '$summary\n\nMong bác sĩ tư vấn giúp tôi.';
 
   static String _summary(FullAssessmentResult result) {
-    final total = result.weightedTotal;
-    final imageScore = result.imageRiskScore;
     return [
       if (result.severityTitle.isNotEmpty) result.severityTitle,
-      if (result.usesWeightedQuestionnaire) ...[
-        if (total != null) '$total / 100 điểm sàng lọc',
-        'Ảnh lưỡi · ${imageScore == null ? 'Chưa có điểm' : '${_score(imageScore)} / 35'}',
-        if (!result.isFollowUp)
-          'Khoang miệng · ${_score(result.oralRiskScore)} / 45',
-        if (!result.isFollowUp)
-          'Ngoài miệng và thói quen · ${_score(result.extraOralRiskScore)} / 20',
-      ],
       if (result.tongueSegmentation?.posteriorCoveragePercent
           case final coverage? when coverage.isFinite)
         'Độ phủ rêu phần sau lưỡi · ${coverage.toStringAsFixed(1).replaceAll('.', ',')}%',
@@ -151,27 +141,24 @@ class _SharedAssessment {
         result.imageRiskScore == null;
     return [
       'Nhận xét tự động',
-      if (result.consultationIntro.isNotEmpty) result.consultationIntro,
+      if (result.consultationIntro.isNotEmpty)
+        assessmentDisplayText(result.consultationIntro),
       if (result.hasRedFlag)
         'Kết quả ghi nhận dấu hiệu cần được bác sĩ kiểm tra.',
       if (incomplete)
-        'Phần ảnh lưỡi chưa đủ dữ liệu để xếp mức. Có thể dùng các điểm bảng hỏi khi trao đổi với bác sĩ.'
+        'Phần ảnh lưỡi chưa đủ dữ liệu để xếp mức. Bạn có thể trao đổi với bác sĩ về các câu trả lời.'
       else if (result.usesWeightedQuestionnaire && explanation.isNotEmpty)
         explanation
       else
         'Bạn có thể dùng bản tóm tắt này để trao đổi về kết quả đánh giá.',
       if (result.consultationBranch.isNotEmpty)
-        for (final step in result.treatmentAdviceSteps) '• $step',
+        for (final step in result.treatmentAdviceSteps)
+          '• ${assessmentDisplayText(step)}',
       if (recommendation.isNotEmpty && recommendation != explanation)
         recommendation,
       'Kết quả sàng lọc mang tính tham khảo.',
     ].join('\n\n');
   }
-
-  static String _score(double value) => value
-      .toStringAsFixed(3)
-      .replaceFirst(RegExp(r'\.?0+$'), '')
-      .replaceAll('.', ',');
 }
 
 class BreathCareConsultationScreen extends StatefulWidget {

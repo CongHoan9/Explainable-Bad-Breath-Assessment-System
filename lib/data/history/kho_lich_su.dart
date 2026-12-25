@@ -71,6 +71,34 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
   }) async =>
       QuestionnaireCycle.forPerson(person, await loadSummaries(), now: now);
 
+  Future<List<Question>> questionsFor(
+    AssessmentPerson person,
+    QuestionnaireCycle cycle,
+  ) async {
+    final baseline = cycle.baseline;
+    final followUp =
+        cycle.previous != null && baseline?.person?.key == person.key;
+    final answers = <String, Set<String>>{};
+    if (followUp && baseline != null && _dbHelper.isOpen) {
+      final db = await _dbHelper.database;
+      final rows = await db.query(
+        BreathCareSchema.tableAssessmentAnswers,
+        columns: ['assessment_id', 'question_id', 'selected_option_ids'],
+        where: "assessment_id = ? AND question_id IN ('BC_Q1','BC_Q2','BC_Q3','BC_Q14')",
+        whereArgs: [baseline.id],
+      );
+      for (final row in rows) {
+        final record = AssessmentAnswerRecord.fromRow(row);
+        answers[record.questionId] = record.selectedOptionIds.toSet();
+      }
+    }
+    return WeightedQuestionnaire.forPerson(
+      followUp: followUp,
+      gender: person.gender,
+      baseline: answers,
+    );
+  }
+
   Future<AssessmentHistorySummary?> latestFor(AssessmentPerson person) async =>
       (await cycleFor(person)).latest;
 
@@ -1106,7 +1134,8 @@ class AssessmentHistoryRepository implements IAssessmentHistoryRepository {
       'confidence': value.confidenceScore,
       'experimental': value.isExperimentalModel,
       'coatingColorEstimate': value.coatingColorEstimate?.toJson(),
-      if (value.tongueExpert != null) 'tongueExpert': value.tongueExpert!.toJson(),
+      if (value.tongueExpert != null)
+        'tongueExpert': value.tongueExpert!.toJson(),
     };
   }
 

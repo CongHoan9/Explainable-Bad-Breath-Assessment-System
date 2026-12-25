@@ -133,9 +133,7 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
   AssessmentPerson? _assessmentPerson;
   QuestionnaireCycle? _visitCycle;
   // Chọn bộ câu hỏi theo chu kỳ của người đang đánh giá.
-  List<Question> get _visitQuestions => _visitCycle?.previous == null
-      ? WeightedQuestionnaire.questions
-      : WeightedQuestionnaire.followUpQuestions;
+  List<Question> _visitQuestions = const [];
   bool _savingAssessment = false;
   bool _historyEntry = false;
   int _historyRequest = 0;
@@ -1168,11 +1166,12 @@ class _BreathCareAppNavigationState extends State<BreathCareAppNavigation>
               );
             }
             if (!mounted || _currentScreen != AppScreenState.person) return;
-            final cycle = await AssessmentHistoryRepository.instance.cycleFor(
-              person,
-            );
+            final history = AssessmentHistoryRepository.instance;
+            final cycle = await history.cycleFor(person);
+            final questions = await history.questionsFor(person, cycle);
             if (!mounted || _currentScreen != AppScreenState.person) return;
             _visitCycle = cycle;
+            _visitQuestions = questions;
             _navigate(
               AppScreenState.quiz,
               recognizedCapture: _recognizedTongueCapture,

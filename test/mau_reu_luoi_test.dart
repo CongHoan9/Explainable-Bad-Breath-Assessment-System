@@ -361,7 +361,8 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      await tester.tap(find.text('Phân tích'));
+      expect(find.text('Màu rêu lưỡi (ước tính)'), findsNothing);
+      await tester.tap(find.text('Xem dữ liệu đã lưu'));
       await tester.pumpAndSettle();
       expect(find.text('Màu rêu lưỡi (ước tính)'), findsOneWidget);
       expect(find.text('Trắng, Vàng'), findsOneWidget);

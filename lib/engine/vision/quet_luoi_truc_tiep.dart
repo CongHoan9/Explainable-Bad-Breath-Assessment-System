@@ -7,6 +7,25 @@ import 'package:camera/camera.dart';
 import 'bo_chuyen_doi_mo_hinh_luoi.dart';
 import 'kieu_du_lieu_thi_giac.dart';
 
+/// Trong lúc AI chạy, chỉ giữ khung mới nhất cùng thời điểm nhận thực tế.
+class LatestScanFrame<T> {
+  ({T frame, Duration received})? _pending;
+
+  void offer(T frame, Duration received) {
+    _pending = (frame: frame, received: received);
+  }
+
+  void clear() => _pending = null;
+
+  ({T frame, Duration received})? take(Duration now) {
+    final next = _pending;
+    clear();
+    if (next == null) return null;
+    final age = now - next.received;
+    return age.isNegative || age > LiveTongueGate.captureTarget ? null : next;
+  }
+}
+
 enum LiveScanMode {
   standard(384, .80),
   // Khớp cạnh dài với đầu vào YOLO để tránh thu nhỏ ảnh lần nữa.

@@ -63,16 +63,22 @@ class AssessmentHistorySummary {
 /// The clock starts on the local date of a completed full assessment.
 /// Follow-ups provide the latest comparison without moving the deadline.
 class QuestionnaireCycle {
-  static const lengthDays = 15;
-  const QuestionnaireCycle._(this.latest, this.nextFullDate, this.daysLeft);
+  static const lengthDays = 7;
+  const QuestionnaireCycle._(
+    this.latest,
+    this.baseline,
+    this.nextFullDate,
+    this.daysLeft,
+  );
 
   final AssessmentHistorySummary? latest;
+  final AssessmentHistorySummary? baseline;
   final DateTime? nextFullDate;
   final int daysLeft;
 
   AssessmentHistorySummary? get previous => daysLeft > 0 ? latest : null;
 
-  /// Tính hạn 15 ngày từ lượt đầy đủ gần nhất của cùng một người.
+  /// Tính hạn 7 ngày từ lượt đầy đủ gần nhất của cùng một người.
   factory QuestionnaireCycle.forPerson(
     AssessmentPerson person,
     Iterable<AssessmentHistorySummary> history, {
@@ -91,7 +97,7 @@ class QuestionnaireCycle {
         baseline = visit;
       }
     }
-    if (baseline == null) return QuestionnaireCycle._(latest, null, 0);
+    if (baseline == null) return QuestionnaireCycle._(latest, null, null, 0);
     final start = DateTime.fromMillisecondsSinceEpoch(baseline.timestamp);
     final due = DateTime(start.year, start.month, start.day + lengthDays);
     // Count calendar days even when a daylight saving change intervenes.
@@ -100,7 +106,12 @@ class QuestionnaireCycle {
       due.month,
       due.day,
     ).difference(DateTime.utc(today.year, today.month, today.day)).inDays;
-    return QuestionnaireCycle._(latest, due, days.clamp(0, lengthDays));
+    return QuestionnaireCycle._(
+      latest,
+      baseline,
+      due,
+      days.clamp(0, lengthDays),
+    );
   }
 }
 
