@@ -106,6 +106,16 @@ Khi chỉnh bảng hỏi đang hiển thị, hãy sửa `WeightedQuestionnaire` 
 
 ## Nguồn dữ liệu và tài khoản · `lib/data/`
 
+### Danh mục địa chỉ Việt Nam
+
+Đăng ký và chỉnh sửa hồ sơ dùng [danh mục đóng gói sẵn](assets/dia_chi_viet_nam.json) ngay lần đầu mở ứng dụng, kể cả khi không có mạng. Danh mục 3 cấp cũ có 63 tỉnh, thành và được giữ nguyên. Danh mục 2 cấp có 34 tỉnh, thành.
+
+Khi khởi động, [VietnamAddresses](lib/data/dia_chi_viet_nam.dart) kiểm tra bản phát hành mới của [nguồn dữ liệu](https://github.com/thanglequoc/vietnamese-provinces-database/releases) trong nền. Ứng dụng chỉ tải danh mục 2 cấp khi có phiên bản mới hơn. Nếu dữ liệu hợp lệ và số tỉnh, thành vẫn là 34, ứng dụng lưu bản cập nhật để dùng từ lần mở tiếp theo. Nếu mất mạng hoặc dữ liệu mới không hợp lệ, ứng dụng tiếp tục dùng bản đã lưu hoặc bản đi kèm.
+
+Để kiểm tra cả kết nối tới nguồn thực, chạy `flutter test --dart-define=LIVE_ADDRESS_TEST=true test/tai_pack_dia_chi_test.dart`.
+
+### Các tệp dữ liệu và tài khoản
+
 | Tệp hiện tại | Chức năng và cách tra mã | Tên cũ |
 |---|---|---|
 | [dich_vu_thong_bao.dart](lib/data/dich_vu_thong_bao.dart) | Đồng bộ lời nhắc, ngôn ngữ, tùy chọn và trạng thái đã đọc với Android.<br>`selectAccount` chọn tài khoản.<br>`watch` theo dõi thay đổi.<br>`sync` đồng bộ lịch.<br>`markRead` đánh dấu đã đọc.<br>`setPreferences` lưu tùy chọn. | `care_notification_service.dart` |
@@ -220,7 +230,7 @@ Khi chỉnh bảng hỏi đang hiển thị, hãy sửa `WeightedQuestionnaire` 
 |---|---|
 | [pubspec.yaml](pubspec.yaml) và [pubspec.lock](pubspec.lock) | Khai báo phiên bản, phụ thuộc, tài nguyên đóng gói và phiên bản thư viện đã giải quyết. |
 | [analysis_options.yaml](analysis_options.yaml) | Quy tắc phân tích tĩnh Dart. |
-| [assets/models](assets/models/) | Mô hình và cấu hình. Bắt đầu từ [cấu hình ONNX](assets/models/tongue_pipeline.json) và [danh mục LiteRT](assets/models/litert/manifest.json). |
+| [assets/models](assets/models/) | Mô hình và cấu hình. Bắt đầu từ [cấu hình ONNX](assets/models/compact/tongue_pipeline.json) và [danh mục LiteRT](assets/models/litert/manifest.json). |
 | [assets/images](assets/images/) | Biểu tượng, ảnh ví dụ và hình hướng dẫn. |
 | [test/fixtures](test/fixtures/) | Dữ liệu đối chiếu dùng trong kiểm thử màu rêu. |
 | [Android](android/app/src/main/kotlin/com/example/mobileapp/mobileapp/) | `MainActivity.kt` kết nối Flutter với Android. `LiteRtTongueRuntime.kt` chạy LiteRT. `TongueImageSaver.kt` lưu và chia sẻ ảnh. `CareReminderNotifications.kt` xử lý lịch nhắc. |
@@ -246,16 +256,16 @@ Khi chỉnh bảng hỏi đang hiển thị, hãy sửa `WeightedQuestionnaire` 
 
 ## Mô hình đóng gói cùng ứng dụng
 
-[pubspec.yaml](pubspec.yaml) liệt kê tài nguyên được đóng gói. [Cấu hình ONNX](assets/models/tongue_pipeline.json), [danh mục LiteRT](assets/models/litert/manifest.json) và [hàm chọn bộ mô hình](lib/engine/vision/chay_mo_hinh_onnx.dart) cho biết ứng dụng nạp tệp nào. Một lượt xử lý có thể chỉ dùng một phần các tệp dưới đây.
+[pubspec.yaml](pubspec.yaml) đóng gói 8 tệp mô hình với tổng dung lượng **29.737.442 byte** trước nén (1 MB = 1.000.000 byte). [Cấu hình ONNX](assets/models/compact/tongue_pipeline.json), [danh mục LiteRT](assets/models/litert/manifest.json) và [hàm chọn bộ mô hình](lib/engine/vision/chay_mo_hinh_onnx.dart) cho biết ứng dụng nạp tệp nào. Một lượt xử lý có thể chỉ dùng một phần các tệp dưới đây.
+
+ONNX lưu trọng số YOLO11n ở dạng INT8 và trọng số của hai U-Net cùng MobileNetV3 ở dạng FP16. Các phép tính vẫn dùng FP32. Các tệp LiteRT giữ nguyên. Các tệp trong `research/` không được đóng gói vào ứng dụng. Ứng dụng ngừng chạy hai ước tính màu, vẫn đọc được lịch sử cũ và tính độ phủ theo 6 vùng.
 
 | Thư mục trong `assets/models/` | Tên tệp | Chức năng |
 |---|---|---|
-| `research/` | `yolo11n_tongue_detector_v4.onnx` | Tìm hộp bao lưỡi. `v4` là phiên bản tinh chỉnh của dự án. Kiến trúc là YOLO11n. |
-| `research/` | `mobile_unet_capture_v4.onnx` | Xác minh vùng lưỡi khi chụp. |
-| `research/` | `mobilenet_iqa_auto.onnx` | Ước lượng chất lượng ảnh. |
-| `research/` | `mobile_unet.onnx` | Phân vùng trong luồng ONNX. |
-| `research/` | `tongue_coating_color_v1.onnx` | Phân loại màu rêu lưỡi. |
-| `research/` | `tonguexpert_coating_v1.onnx` | Ước lượng độ phủ và màu rêu trên toàn lưỡi để tham khảo. |
+| `compact/` | `yolo11n_tongue_detector_v4.onnx` | Tìm hộp bao lưỡi. `v4` là phiên bản tinh chỉnh của dự án. Kiến trúc là YOLO11n. |
+| `compact/` | `mobile_unet_capture_v4.onnx` | Xác minh vùng lưỡi khi chụp. |
+| `compact/` | `mobilenet_iqa_auto.onnx` | Ước lượng chất lượng ảnh. |
+| `compact/` | `mobile_unet.onnx` | Phân vùng trong luồng ONNX. |
 | `litert/models/` | `iqa.tflite` | Đánh giá chất lượng ảnh với LiteRT. |
 | `litert/models/` | `tongue.tflite` | Nhận diện lưỡi trong bộ LiteRT. |
 | `litert/models/` | `encoder.tflite` | Mã hóa ảnh thành đặc trưng cho MobileSAM. |

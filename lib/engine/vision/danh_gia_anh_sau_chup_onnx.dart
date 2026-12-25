@@ -13,7 +13,6 @@ import 'hien_thi_mat_na_luoi.dart';
 import 'bo_chuyen_doi_mo_hinh_luoi.dart';
 import 'xem_truoc_anh_luoi.dart';
 import 'can_chinh_anh_luoi.dart';
-import 'phan_loai_mau_reu_luoi.dart';
 import 'kieu_du_lieu_thi_giac.dart';
 
 typedef TongueRecognition = ({
@@ -493,44 +492,13 @@ class OnnxTonguePostCaptureEvaluator {
       confirmedMarks,
       partition: partition,
     );
-    final colorTimer = Stopwatch()..start();
-    final coatingColor = await const TongueCoatingColorModel().estimate(
-      confirmedSnapshot.image,
-      masks,
-      loadModel: () => MethodChannelOnnxTensorRunner.loadFromAsset(
-        assetPath: TongueCoatingColorModel.assetPath,
-        inputSize: TongueCoatingColorModel.inputSize,
-      ),
-    );
-    colorTimer.stop();
-    final expertTimer = Stopwatch()..start();
-    // Không ép rêu đen hoặc xám vào một trong ba sắc trắng và vàng.
-    final outsidePalette = coatingColor.status == CoatingColorStatus.estimated &&
-        coatingColor.colors.any((c) => c == 'black' || c == 'grey');
-    final expert = outsidePalette ? null : await TonguExpertModel.estimate(
-      confirmedSnapshot.image,
-      masks,
-      loadModel: () => MethodChannelOnnxTensorRunner.loadFromAsset(
-        assetPath: TonguExpertModel.assetPath,
-        inputSize: TonguExpertModel.inputSize,
-      ),
-    );
-    expertTimer.stop();
     final modelOutput = buildSegmentationOutput(
-      analysis: analysis.copyWith(
-        timingsMs: {
-          ...analysis.timingsMs,
-          'Coating color': colorTimer.elapsedMicroseconds / 1000,
-          if (expert != null) 'TonguExpert': expertTimer.elapsedMicroseconds / 1000,
-        },
-      ),
+      analysis: analysis,
       masks: masks,
       partition: partition,
       contour: contour ?? TongueMaskVisualizer.extractTongueContour(masks),
       dividers: dividers,
       isExperimental: TonguePipelineRepository.isExperimentalBundle,
-      coatingColorEstimate: coatingColor,
-      tongueExpert: expert,
     );
 
     final source = confirmedSnapshot.uiImage;

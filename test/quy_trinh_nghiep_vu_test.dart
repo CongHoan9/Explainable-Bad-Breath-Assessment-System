@@ -123,9 +123,38 @@ void main() {
     AssessmentHistoryRepository.clearAll();
   });
 
+  test('Mobile model assets match both manifests and stay under 30 MB', () async {
+    final onnx = jsonDecode(
+      await rootBundle.loadString('assets/models/compact/tongue_pipeline.json'),
+    ) as Map<String, dynamic>;
+    final lite = jsonDecode(
+      await rootBundle.loadString('assets/models/litert/manifest.json'),
+    ) as Map<String, dynamic>;
+    final hashes = <String, String>{
+      for (final key in ['detection', 'quality', 'segmentation', 'whole_tongue'])
+        'assets/${onnx[key]['asset']}': onnx[key]['sha256'] as String,
+      for (final model in lite['models'] as List)
+        'assets/models/litert/${model['path']}': model['sha256'] as String,
+    };
+    final assets = await AssetManifest.loadFromAssetBundle(rootBundle);
+    final models = assets.listAssets().where(
+      (path) => path.endsWith('.onnx') || path.endsWith('.tflite'),
+    );
+    expect(hashes, hasLength(8));
+    expect(models, unorderedEquals(hashes.keys));
+    var total = 0;
+    for (final path in models) {
+      final bytes = Uint8List.sublistView(await rootBundle.load(path));
+      expect(sha256.convert(bytes).toString(), hashes[path], reason: path);
+      total += bytes.length;
+    }
+    expect(total, onnx['model_bytes_including_litert']);
+    expect(total, lessThan(30000000));
+  });
+
   test('Bundled tongue detector matches the ONNX manifest', () async {
     final manifest = jsonDecode(
-      await rootBundle.loadString('assets/models/tongue_pipeline.json'),
+      await rootBundle.loadString('assets/models/compact/tongue_pipeline.json'),
     ) as Map<String, dynamic>;
     final detector = manifest['detection'] as Map<String, dynamic>;
     final data = await rootBundle.load('assets/${detector['asset']}');
@@ -1036,7 +1065,7 @@ void main() {
       ]);
       expect(detections, everyElement(isNotNull));
       expect(loadedOnnxAssets, [
-        'assets/models/research/yolo11n_tongue_detector_v4.onnx',
+        'assets/models/compact/yolo11n_tongue_detector_v4.onnx',
       ]);
       final recorder = ui.PictureRecorder();
       ui.Canvas(recorder)
@@ -1119,6 +1148,9 @@ void main() {
         everyElement(isNull),
       );
       expect(coated.retakeReason, isNull);
+      expect(coated.capture!.modelOutput.coatingColorEstimate, isNull);
+      expect(coated.capture!.modelOutput.tongueExpert, isNull);
+      expect(loadedOnnxAssets, hasLength(4));
       expect(coatingCalls, callsBeforeConfirmation + 1);
       expect(corrected.snapshot.analysis.masks!.labels, isNot(contains(2)));
       preview.dispose();

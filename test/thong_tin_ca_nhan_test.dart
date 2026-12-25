@@ -1,6 +1,4 @@
-import 'dart:convert';
 import 'dart:io';
-import 'dart:typed_data';
 
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
@@ -20,105 +18,16 @@ Future<void> tapText(WidgetTester tester, String label) async {
   await tester.pumpAndSettle();
 }
 
-(Uint8List legacy, Uint8List current) _upstreamFixturesFromRef() {
-  final ref =
-      jsonDecode(File('assets/dia_chi_viet_nam.json').readAsStringSync())
-          as Map<String, dynamic>;
-  final districts = ref['districts'] as Map<String, dynamic>;
-  final current = ref['current'] as Map<String, dynamic>;
-  final legacyJson = [
-    for (final p in districts.entries)
-      {
-        'FullName': p.key,
-        'District': [
-          for (final d in (p.value as Map<String, dynamic>).entries)
-            {
-              'FullName': d.key,
-              'Ward': [
-                for (final w in (d.value as List)) {'FullName': w},
-              ],
-            },
-        ],
-      },
-  ];
-  final currentJson = [
-    for (final p in current.entries)
-      {
-        'FullName': p.key,
-        'Wards': [
-          for (final w in (p.value as List)) {'FullName': w},
-        ],
-      },
-  ];
-  return (
-    Uint8List.fromList(utf8.encode(jsonEncode(legacyJson))),
-    Uint8List.fromList(utf8.encode(jsonEncode(currentJson))),
-  );
-}
-
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
-  late Uint8List legacyBytes;
-  late Uint8List currentBytes;
-  late Directory cacheDir;
-  setUpAll(() {
-    (legacyBytes, currentBytes) = _upstreamFixturesFromRef();
-  });
   setUp(() {
-    cacheDir = Directory.systemTemp.createTempSync('breathcare_addr_test_');
     VietnamAddresses.configure(
-      cacheDirectory: () => throw UnsupportedError('memory only'),
-      fetcher: (uri) async => uri.toString() ==
-              VietnamAddresses.defaultLegacyPackUrl
-          ? legacyBytes
-          : currentBytes,
+      cacheDirectory: () async => throw const FileSystemException('No cache'),
+      fetcher: (_) async => throw const SocketException('Offline'),
     );
-  });
-  tearDown(() {
-    VietnamAddresses.resetForTesting();
-    if (cacheDir.existsSync()) cacheDir.deleteSync(recursive: true);
+    addTearDown(VietnamAddresses.resetForTesting);
   });
 
-  test(
-    'Address pack downloads upstream once, caches on disk, deduplicates and rejects corrupt data',
-    () async {
-      var calls = 0;
-      Future<Uint8List> mockFetch(Uri uri) async {
-        calls++;
-        return uri.toString() == VietnamAddresses.defaultLegacyPackUrl
-            ? legacyBytes
-            : currentBytes;
-      }
-
-      VietnamAddresses.configure(
-        cacheDirectory: () async => cacheDir,
-        fetcher: mockFetch,
-      );
-      await Future.wait([VietnamAddresses.prefetch(), VietnamAddresses.load()]);
-      expect(calls, 2); // 1 request v2.4.0 + 1 request v5.2.0, không tải trùng.
-
-      // Xóa RAM cache nhưng giữ nguyên cache đĩa: không tải lại.
-      VietnamAddresses.configure(
-        cacheDirectory: () async => cacheDir,
-        fetcher: mockFetch,
-      );
-      final reloaded = await VietnamAddresses.load();
-      expect(calls, 2);
-      expect(reloaded.provinces(false).length, 34);
-      expect(reloaded.provinces(true).length, 63);
-
-      // Gói lỗi không được ghi đè cache hợp lệ hoặc lọt qua parser.
-      final freshDir = Directory.systemTemp.createTempSync('breathcare_bad_');
-      addTearDown(() {
-        if (freshDir.existsSync()) freshDir.deleteSync(recursive: true);
-      });
-      VietnamAddresses.configure(
-        cacheDirectory: () async => freshDir,
-        fetcher: (_) async => Uint8List.fromList('[]'.codeUnits),
-      );
-      await expectLater(VietnamAddresses.load(), throwsFormatException);
-    },
-  );
   test('Birthday is a real calendar date and respects age limits', () {
     final today = DateTime(2026, 12, 24);
     expect(BirthDate.parse('2001-02-29'), isNull);

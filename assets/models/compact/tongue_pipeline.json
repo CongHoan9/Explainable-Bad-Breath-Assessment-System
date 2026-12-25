@@ -1,0 +1,134 @@
+{
+  "schema_version": 1,
+  "description": "Tongue detection and whole-tongue segmentation with separate photo quality and coating models.",
+  "detection": {
+    "architecture": "YOLO11n",
+    "asset": "models/compact/yolo11n_tongue_detector_v4.onnx",
+    "trained": true,
+    "label_reference": "roboflow_tongue_surface_v3",
+    "sha256": "ce2bff4fec3b85cd767874b0d23175f6162f8d0c1dcb1c890d6afc734d76f13c",
+    "fine_tuning": {
+      "run": "detector_v4/calibrated",
+      "base_sha256": "cc1a1f013f541b99708de71e37c4eeca2d4e980f51ca5ba2ff135172c2a282fc",
+      "scope": "three classification heads only, bounding box branch frozen",
+      "negative_examples": "background crops outside source labels",
+      "selected_on": "val"
+    },
+    "input_size": 320,
+    "confidence": 0.15,
+    "classes": [
+      "tongue"
+    ],
+    "dataset": "tongue segmentation v3; source-image grouped split; subject IDs unavailable",
+    "quantization": {
+      "source_sha256": "9f326b0226e0ea538e8ea9e8a2fdd6d6764c670fbe022ae298b90280dcbdf08c",
+      "format": "INT8 per output channel, FP32 compute",
+      "tensors": 88
+    },
+    "bytes": 2796963
+  },
+  "quality": {
+    "architecture": "MobileNetV3-Small",
+    "task": "tongue_quality_auto",
+    "asset": "models/compact/mobilenet_iqa_auto.onnx",
+    "trained": true,
+    "label_reference": "automatic_rules_and_synthetic_interventions_not_human_confirmed",
+    "sha256": "27aea88346bfb689e1f56fb616cdf538c8c14402cf67a37980a6d9f70812f30f",
+    "input_size": 224,
+    "classes": [
+      "no_tongue",
+      "incomplete_tongue",
+      "tilted_image",
+      "occluded",
+      "blurred",
+      "underexposed",
+      "overexposed",
+      "good_quality"
+    ],
+    "thresholds": [
+      0.5,
+      0.9,
+      0.5,
+      0.5,
+      0.3,
+      0.5,
+      0.5,
+      0.5
+    ],
+    "limits": {
+      "blur_laplacian_min": 172.396,
+      "brightness_min": 54.969,
+      "brightness_max": 190.0
+    },
+    "calibration": {
+      "calibrated": true,
+      "selected_on": "val",
+      "threshold": 0.5,
+      "uncertain_margin": 0.05,
+      "label_reference": "automatic_rules_and_synthetic_interventions_not_human_confirmed",
+      "task": "tongue_quality_auto",
+      "classes": [
+        "no_tongue",
+        "incomplete_tongue",
+        "tilted_image",
+        "occluded",
+        "blurred",
+        "underexposed",
+        "overexposed",
+        "good_quality"
+      ],
+      "validation_images": 96,
+      "analysis_max_side": 1024
+    },
+    "quantization": {
+      "source_sha256": "89f6abfa81b77184a5abb5e67c860649fa31125f37bc41aad369bdab72bb51fe",
+      "format": "FP16 weights, FP32 compute",
+      "tensors": 54
+    },
+    "bytes": 3099211
+  },
+  "segmentation": {
+    "architecture": "Mobile U-Net 3-class",
+    "asset": "models/compact/mobile_unet.onnx",
+    "trained": true,
+    "label_reference": "proxy_color_difference",
+    "sha256": "0018128203a0b3ab3cdf20520bae61a0b3bf8fd795d5c329f886258ae01a5065",
+    "input_size": 320,
+    "input_space": "full_image",
+    "classes": [
+      "Background",
+      "Tongue Body",
+      "Color Difference Candidate"
+    ],
+    "quantization": {
+      "source_sha256": "00eed31d88ed23773f7230ffce86f8880cfdc121a9696ae631ec5d65aa833adb",
+      "format": "FP16 weights, FP32 compute",
+      "tensors": 62
+    },
+    "bytes": 2053975
+  },
+  "bundle_mode": "roboflow_tongue_surface_v3",
+  "bundle_reference": "roboflow_tongue_surface_v3_with_existing_quality_and_coating",
+  "notice": "YOLO bounding boxes and Mobile U-Net visible-surface masks trained from Roboflow tongue segmentation v3 polygons. Subject independence is unverified.",
+  "whole_tongue": {
+    "architecture": "Mobile U-Net binary",
+    "asset": "models/compact/mobile_unet_capture_v4.onnx",
+    "input_size": 320,
+    "label_reference": "roboflow_tongue_surface_v3",
+    "sha256": "a0877cc38f6ea3ebf2b987edf19a3e3d68b7525988a2c669017f19496020eeba",
+    "dataset": "tongue segmentation v3; source-image grouped split; subject IDs unavailable",
+    "fine_tuning": {
+      "run": "tongue_capture_finetune_v4",
+      "selected_on": "val",
+      "source_image_split_unchanged": true,
+      "subject_independence_verified": false
+    },
+    "quantization": {
+      "source_sha256": "a3b228642b9044b03393b313450f78c00d21e913a1ae4fc28feb25a3dbdba484",
+      "format": "FP16 weights, FP32 compute",
+      "tensors": 62
+    },
+    "bytes": 2058381
+  },
+  "model_bytes_including_litert": 29737442
+}

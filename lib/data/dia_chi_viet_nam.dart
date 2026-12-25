@@ -4,136 +4,144 @@ import 'dart:io';
 import 'dart:typed_data';
 
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart' show rootBundle;
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
 
-/// Danh mục địa chỉ hai cấp và ba cấp là hai cây độc lập,
-/// được tải trực tiếp từ nguồn dữ liệu hành chính Việt Nam công khai khi khởi động
-/// và lưu cache cục bộ (không bundle trong APK, không lấy từ repo của app).
+/// Luôn có danh mục 3 cấp cũ và 2 cấp hiện hành, kể cả lần mở đầu tiên.
 class VietnamAddresses {
-  VietnamAddresses._(this._districts, this._current);
+  VietnamAddresses._(this._districts, this._current, this._version);
 
-  /// Nguồn 3 cấp cũ (63 tỉnh/thành, 696 quận/huyện, 10.035 xã/phường, 5 huyện đảo).
-  static const String defaultLegacyPackUrl =
-      'https://raw.githubusercontent.com/thanglequoc/vietnamese-provinces-database/v2.4.0/json/vn_only_simplified_json_generated_data_vn_units_minified.json';
-
-  /// Nguồn 2 cấp hiện hành (34 tỉnh/thành, 3.321 xã/phường).
-  static const String defaultCurrentPackUrl =
-      'https://raw.githubusercontent.com/thanglequoc/vietnamese-provinces-database/v5.2.0/json/vn_only_simplified_json_generated_data_vn_units_minified.json';
-
-  static const String _cacheFolder = 'address_pack';
-  static const String _cacheFileName = 'dia_chi_viet_nam.json';
+  static const _repo = 'thanglequoc/vietnamese-provinces-database';
+  static const _latest = 'https://api.github.com/repos/$_repo/releases/latest';
+  static const _filename = 'dia_chi_viet_nam.json';
+  static final _tag = RegExp(r'^v[0-9]{1,6}\.[0-9]{1,6}\.[0-9]{1,6}$');
 
   final Map<String, dynamic> _districts;
   final Map<String, dynamic> _current;
+  final String _version;
 
-  static VietnamAddresses? _cache;
-  static Future<VietnamAddresses>? _inFlight;
-  static String _legacyPackUrl = defaultLegacyPackUrl;
-  static String _currentPackUrl = defaultCurrentPackUrl;
-  static Future<Uint8List> Function(Uri uri)? _fetcher;
-  static Future<Directory> Function()? _cacheDirectory;
+  static Future<VietnamAddresses>? _session;
+  static Future<void>? _update;
+  static Future<Uint8List> Function(Uri) _fetch = _download;
+  static Future<Directory> Function() _directory =
+      getApplicationSupportDirectory;
 
-  /// Ghi đè cấu hình nguồn tải / thư mục cache (dùng cho proxy riêng hoặc test).
-  static void configure({
-    String? legacyPackUrl,
-    String? currentPackUrl,
-    Future<Uint8List> Function(Uri uri)? fetcher,
-    Future<Directory> Function()? cacheDirectory,
-  }) {
-    if (legacyPackUrl != null) _legacyPackUrl = legacyPackUrl;
-    if (currentPackUrl != null) _currentPackUrl = currentPackUrl;
-    if (fetcher != null) _fetcher = fetcher;
-    if (cacheDirectory != null) _cacheDirectory = cacheDirectory;
-    _cache = null;
-    _inFlight = null;
-  }
-
-  /// Đặt lại bộ nhớ đệm và cấu hình về mặc định.
   @visibleForTesting
-  static void resetForTesting() {
-    _legacyPackUrl = defaultLegacyPackUrl;
-    _currentPackUrl = defaultCurrentPackUrl;
-    _fetcher = null;
-    _cacheDirectory = null;
-    _cache = null;
-    _inFlight = null;
+  static void configure({
+    required Future<Directory> Function() cacheDirectory,
+    required Future<Uint8List> Function(Uri) fetcher,
+  }) {
+    _directory = cacheDirectory;
+    _fetch = fetcher;
+    _session = null;
+    _update = null;
   }
 
-  /// Kích hoạt tải pack ngầm khi mở ứng dụng; không ném lỗi khi mất mạng.
-  static Future<void> prefetch() async {
+  @visibleForTesting
+  static void resetForTesting() => configure(
+    cacheDirectory: getApplicationSupportDirectory,
+    fetcher: _download,
+  );
+
+  /// Giữ nguyên danh mục trong phiên để địa chỉ đang nhập vẫn hợp lệ khi lưu.
+  static Future<VietnamAddresses> load() => _session ??= _loadLocal();
+
+  static Future<File> _cacheFile() async =>
+      File(p.join((await _directory()).path, 'address_pack', _filename));
+
+  static Future<VietnamAddresses> _loadLocal() async {
     try {
-      await load();
-    } catch (_) {
-      // Sẽ thử tải lại khi người dùng mở màn hình chọn địa chỉ.
-    }
-  }
-
-  /// Trả về danh mục địa chỉ từ RAM -> cache đĩa -> tải mới từ nguồn công khai.
-  static Future<VietnamAddresses> load() {
-    final cached = _cache;
-    if (cached != null) return Future.value(cached);
-    final running = _inFlight;
-    if (running != null) return running;
-
-    final future = _resolvePack();
-    _inFlight = future;
-    return future.whenComplete(() {
-      if (identical(_inFlight, future)) _inFlight = null;
-    });
-  }
-
-  static Future<File?> _resolveCacheFile() async {
-    try {
-      final dir = await (_cacheDirectory?.call() ??
-          getApplicationSupportDirectory());
-      return File(p.join(dir.path, _cacheFolder, _cacheFileName));
-    } catch (_) {
-      return null;
-    }
-  }
-
-  static Future<VietnamAddresses> _resolvePack() async {
-    final file = await _resolveCacheFile();
-    if (file != null && await file.exists()) {
+      final bytes = await rootBundle.load('assets/$_filename');
+      final data = jsonDecode(
+        utf8.decode(Uint8List.sublistView(bytes)),
+      ) as Map<String, dynamic>;
+      final bundled = VietnamAddresses._(
+        data['districts'],
+        data['current'],
+        data['versions']['current'],
+      );
       try {
-        final bytes = await file.readAsBytes();
-        return _cache = _parseCachedPack(bytes);
-      } on FormatException {
-        // Cache hỏng thì xóa để tải lại bản sạch.
-        await file.delete().catchError((_) => file);
+        final file = await _cacheFile();
+        if (await file.exists()) {
+          final cached = jsonDecode(await file.readAsString());
+          if (cached is Map<String, dynamic> && cached['versions'] is Map) {
+            final version = cached['versions']['current'];
+            final current = cached['current'];
+            if (_newer(version, bundled._version) &&
+                current is Map<String, dynamic> &&
+                bundled._validCurrent(current)) {
+              return VietnamAddresses._(bundled._districts, current, version);
+            }
+          }
+        }
+      } on Exception {
+        // Thiếu thư mục, lỗi đọc hoặc cache hỏng đều dùng dữ liệu đi kèm.
+      }
+      return bundled;
+    } catch (_) {
+      _session = null;
+      rethrow;
+    }
+  }
+
+  static bool _newer(Object? candidate, String current) {
+    if (candidate is! String || !_tag.hasMatch(candidate)) return false;
+    final next = candidate.substring(1).split('.');
+    final old = current.substring(1).split('.');
+    for (var i = 0; i < 3; i++) {
+      final delta = int.parse(next[i]) - int.parse(old[i]);
+      if (delta != 0) return delta > 0;
+    }
+    return false;
+  }
+
+  /// Chỉ kiểm tra một lần khi khởi động. Không chặn đăng ký hoặc sửa hồ sơ.
+  static Future<void> prefetch() => _update ??= _checkForUpdate();
+
+  static Future<void> _checkForUpdate() async {
+    try {
+      final local = await load();
+      final file = await _cacheFile();
+      final release = jsonDecode(utf8.decode(await _fetch(Uri.parse(_latest))));
+      if (release is! Map<String, dynamic>) return;
+      final tag = release['tag_name'];
+      if (!_newer(tag, local._version)) return;
+      final uri = Uri.parse(
+        'https://raw.githubusercontent.com/$_repo/$tag/json/'
+        'vn_only_simplified_json_generated_data_vn_units_minified.json',
+      );
+      final current = _parseCurrent(await _fetch(uri));
+      if (!local._validCurrent(current)) return;
+      await file.parent.create(recursive: true);
+      final tmp = File('${file.path}.tmp');
+      await tmp.writeAsString(
+        jsonEncode({
+          'versions': {'current': tag},
+          'current': current,
+        }),
+        flush: true,
+      );
+      await tmp.rename(file.path);
+    } on Exception {
+      // Mất mạng, nguồn đổi định dạng hoặc không ghi được: giữ bản đang dùng.
+    }
+  }
+
+  // Tránh thay thế danh mục bằng một gói rỗng, thiếu tỉnh hoặc thiếu xã.
+  bool _validCurrent(Map<String, dynamic> current) {
+    if (current.length != _current.length) return false;
+    for (final entry in current.entries) {
+      final wards = entry.value;
+      if (entry.key.trim().isEmpty ||
+          wards is! List ||
+          wards.isEmpty ||
+          wards.any((w) => w is! String || w.trim().isEmpty) ||
+          wards.toSet().length != wards.length) {
+        return false;
       }
     }
-
-    final fetch = _fetcher ?? _download;
-    final results = await Future.wait([
-      fetch(Uri.parse(_legacyPackUrl)),
-      fetch(Uri.parse(_currentPackUrl)),
-    ]);
-
-    final districts = _parseLegacy(results[0]);
-    final current = _parseCurrent(results[1]);
-    final parsed = VietnamAddresses._(districts, current);
-
-    if (file != null) {
-      try {
-        final packed = utf8.encode(
-          jsonEncode({
-            'versions': const {'districts': 'v2.4.0', 'current': 'v5.2.0'},
-            'districts': districts,
-            'current': current,
-          }),
-        );
-        await file.parent.create(recursive: true);
-        final tmp = File('${file.path}.tmp');
-        await tmp.writeAsBytes(packed, flush: true);
-        await tmp.rename(file.path);
-      } catch (_) {
-        // Không ghi được cache vẫn dùng bản vừa tải trong RAM.
-      }
-    }
-
-    return _cache = parsed;
+    return true;
   }
 
   static Future<Uint8List> _download(Uri uri) async {
@@ -141,7 +149,9 @@ class VietnamAddresses {
       ..connectionTimeout = const Duration(seconds: 15);
     try {
       final request = await client.getUrl(uri);
-      final response = await request.close();
+      final response = await request.close().timeout(
+        const Duration(seconds: 15),
+      );
       if (response.statusCode != HttpStatus.ok) {
         throw HttpException(
           'Không tải được gói địa chỉ (HTTP ${response.statusCode})',
@@ -149,7 +159,10 @@ class VietnamAddresses {
         );
       }
       final builder = BytesBuilder(copy: false);
-      await for (final chunk in response) {
+      await for (final chunk in response.timeout(const Duration(seconds: 15))) {
+        if (builder.length + chunk.length > 5 * 1024 * 1024) {
+          throw const FormatException('Gói địa chỉ quá lớn.');
+        }
         builder.add(chunk);
       }
       return builder.takeBytes();
@@ -158,56 +171,6 @@ class VietnamAddresses {
     }
   }
 
-  /// Giải mã schema nguồn v2.4.0 (3 cấp: Province -> District -> Ward) giữ nguyên 1:1.
-  static Map<String, dynamic> _parseLegacy(Uint8List bytes) {
-    final decoded = jsonDecode(utf8.decode(bytes));
-    if (decoded is! List || decoded.isEmpty) {
-      throw const FormatException('Dữ liệu địa chỉ 3 cấp không hợp lệ.');
-    }
-    final districts = <String, dynamic>{};
-    for (final province in decoded) {
-      if (province is! Map<String, dynamic>) {
-        throw const FormatException('Bản ghi tỉnh/thành 3 cấp không hợp lệ.');
-      }
-      final provinceName = province['FullName'];
-      final districtList = province['District'];
-      if (provinceName is! String || provinceName.isEmpty) {
-        throw const FormatException('Thiếu FullName tỉnh/thành 3 cấp.');
-      }
-      final districtMap = <String, dynamic>{};
-      if (districtList is List) {
-        for (final district in districtList) {
-          if (district is! Map<String, dynamic>) {
-            throw FormatException('Bản ghi quận/huyện lỗi: $provinceName');
-          }
-          final districtName = district['FullName'];
-          final wardList = district['Ward'];
-          if (districtName is! String || districtName.isEmpty) {
-            throw FormatException('Thiếu FullName quận/huyện: $provinceName');
-          }
-          final wards = <String>[];
-          if (wardList is List) {
-            for (final ward in wardList) {
-              final wardName = ward is Map<String, dynamic>
-                  ? ward['FullName']
-                  : null;
-              if (wardName is! String || wardName.isEmpty) {
-                throw FormatException(
-                  'Thiếu FullName xã/phường: $provinceName / $districtName',
-                );
-              }
-              wards.add(wardName);
-            }
-          }
-          districtMap[districtName] = wards;
-        }
-      }
-      districts[provinceName] = districtMap;
-    }
-    return districts;
-  }
-
-  /// Giải mã schema nguồn v5.2.0 (2 cấp: Province -> Wards) giữ nguyên 1:1.
   static Map<String, dynamic> _parseCurrent(Uint8List bytes) {
     final decoded = jsonDecode(utf8.decode(bytes));
     if (decoded is! List || decoded.isEmpty) {
@@ -226,8 +189,9 @@ class VietnamAddresses {
       final wards = <String>[];
       if (wardList is List) {
         for (final ward in wardList) {
-          final wardName =
-              ward is Map<String, dynamic> ? ward['FullName'] : null;
+          final wardName = ward is Map<String, dynamic>
+              ? ward['FullName']
+              : null;
           if (wardName is! String || wardName.isEmpty) {
             throw FormatException('Thiếu FullName xã/phường: $provinceName');
           }
@@ -237,43 +201,6 @@ class VietnamAddresses {
       current[provinceName] = wards;
     }
     return current;
-  }
-
-  /// Giải mã và kiểm tra file cache nội bộ đã được lưu trên đĩa.
-  static VietnamAddresses _parseCachedPack(Uint8List bytes) {
-    final decoded = jsonDecode(utf8.decode(bytes));
-    if (decoded is! Map<String, dynamic>) {
-      throw const FormatException('Cache địa chỉ không phải đối tượng JSON.');
-    }
-    final districts = decoded['districts'];
-    final current = decoded['current'];
-    if (districts is! Map<String, dynamic> || districts.isEmpty) {
-      throw const FormatException('Thiếu dữ liệu địa chỉ 3 cấp (districts).');
-    }
-    if (current is! Map<String, dynamic> || current.isEmpty) {
-      throw const FormatException('Thiếu dữ liệu địa chỉ 2 cấp (current).');
-    }
-    for (final entry in districts.entries) {
-      final districtMap = entry.value;
-      if (districtMap is! Map<String, dynamic>) {
-        throw FormatException('Dữ liệu quận/huyện không hợp lệ: ${entry.key}');
-      }
-      for (final wardEntry in districtMap.entries) {
-        final list = wardEntry.value;
-        if (list is! List || list.any((item) => item is! String)) {
-          throw FormatException(
-            'Dữ liệu xã/phường không hợp lệ: ${entry.key} / ${wardEntry.key}',
-          );
-        }
-      }
-    }
-    for (final entry in current.entries) {
-      final list = entry.value;
-      if (list is! List || list.any((item) => item is! String)) {
-        throw FormatException('Dữ liệu xã/phường không hợp lệ: ${entry.key}');
-      }
-    }
-    return VietnamAddresses._(districts, current);
   }
 
   List<String> provinces(bool legacy) =>

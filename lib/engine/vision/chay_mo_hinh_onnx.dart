@@ -340,7 +340,7 @@ class TonguePipelineRepository {
 
   static Future<Map<String, dynamic>> _readManifest() async {
     final manifestText = await rootBundle.loadString(
-      'assets/models/tongue_pipeline.json',
+      'assets/models/compact/tongue_pipeline.json',
     );
     final manifest = jsonDecode(manifestText) as Map<String, dynamic>;
     final schemaVersion = manifest['schema_version'] as int? ?? 0;

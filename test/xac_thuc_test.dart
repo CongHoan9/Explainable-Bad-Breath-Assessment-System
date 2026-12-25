@@ -1,10 +1,12 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:mobileapp/data/dang_nhap_google.dart';
+import 'package:mobileapp/data/dia_chi_viet_nam.dart';
 import 'package:mobileapp/data/kho_tai_khoan.dart';
 import 'package:mobileapp/main.dart';
 import 'package:mobileapp/ui/dieu_huong_ung_dung.dart';
@@ -335,6 +337,11 @@ void main() {
   testWidgets(
     'Duplicate email returns to contact step and clears on correction',
     (tester) async {
+      VietnamAddresses.configure(
+        cacheDirectory: () async => throw const FileSystemException('No cache'),
+        fetcher: (_) async => throw const SocketException('Offline'),
+      );
+      addTearDown(VietnamAddresses.resetForTesting);
       await tester.pumpWidget(
         MaterialApp(home: BreathCareRegistrationScreen(repository: _Delayed())),
       );

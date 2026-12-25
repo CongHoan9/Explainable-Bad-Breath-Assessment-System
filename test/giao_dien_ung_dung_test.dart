@@ -36,47 +36,9 @@ import 'package:mobileapp/ui/man_hinh_chao.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
-    final ref =
-        jsonDecode(File('assets/dia_chi_viet_nam.json').readAsStringSync())
-            as Map<String, dynamic>;
-    final legacyBytes = Uint8List.fromList(
-      utf8.encode(
-        jsonEncode([
-          for (final p in (ref['districts'] as Map<String, dynamic>).entries)
-            {
-              'FullName': p.key,
-              'District': [
-                for (final d in (p.value as Map<String, dynamic>).entries)
-                  {
-                    'FullName': d.key,
-                    'Ward': [
-                      for (final w in (d.value as List)) {'FullName': w},
-                    ],
-                  },
-              ],
-            },
-        ]),
-      ),
-    );
-    final currentBytes = Uint8List.fromList(
-      utf8.encode(
-        jsonEncode([
-          for (final p in (ref['current'] as Map<String, dynamic>).entries)
-            {
-              'FullName': p.key,
-              'Wards': [
-                for (final w in (p.value as List)) {'FullName': w},
-              ],
-            },
-        ]),
-      ),
-    );
     VietnamAddresses.configure(
-      cacheDirectory: () => throw UnsupportedError('memory only'),
-      fetcher: (uri) async =>
-          uri.toString() == VietnamAddresses.defaultLegacyPackUrl
-          ? legacyBytes
-          : currentBytes,
+      cacheDirectory: () async => throw const FileSystemException('No cache'),
+      fetcher: (_) async => throw const SocketException('Offline'),
     );
     addTearDown(VietnamAddresses.resetForTesting);
     final platform = TestWidgetsFlutterBinding.instance.platformDispatcher;
