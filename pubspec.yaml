@@ -39,7 +39,6 @@ flutter:
     - lib/l10n/app_ja.arb
     - lib/l10n/app_ko.arb
     - assets/questionnaire_pack.json
-    - assets/dia_chi_viet_nam.json
     - assets/models/tongue_pipeline.json
     - assets/models/research/yolo11n_tongue_detector_v4.onnx
     - assets/models/research/mobile_unet_capture_v4.onnx

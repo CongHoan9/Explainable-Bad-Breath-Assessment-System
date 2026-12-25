@@ -1,5 +1,6 @@
 import 'dart:async';
 import 'dart:convert';
+import 'dart:io';
 import 'dart:typed_data';
 import 'dart:ui' as ui;
 
@@ -10,6 +11,7 @@ import 'package:image_picker/image_picker.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:mobileapp/data/dang_nhap_google.dart';
+import 'package:mobileapp/data/dia_chi_viet_nam.dart';
 import 'package:mobileapp/data/history/kho_lich_su.dart';
 import 'package:mobileapp/data/kho_tai_khoan.dart';
 import 'package:mobileapp/data/kho_cau_hoi.dart';
@@ -34,6 +36,49 @@ import 'package:mobileapp/ui/man_hinh_chao.dart';
 void main() {
   TestWidgetsFlutterBinding.ensureInitialized();
   setUp(() {
+    final ref =
+        jsonDecode(File('assets/dia_chi_viet_nam.json').readAsStringSync())
+            as Map<String, dynamic>;
+    final legacyBytes = Uint8List.fromList(
+      utf8.encode(
+        jsonEncode([
+          for (final p in (ref['districts'] as Map<String, dynamic>).entries)
+            {
+              'FullName': p.key,
+              'District': [
+                for (final d in (p.value as Map<String, dynamic>).entries)
+                  {
+                    'FullName': d.key,
+                    'Ward': [
+                      for (final w in (d.value as List)) {'FullName': w},
+                    ],
+                  },
+              ],
+            },
+        ]),
+      ),
+    );
+    final currentBytes = Uint8List.fromList(
+      utf8.encode(
+        jsonEncode([
+          for (final p in (ref['current'] as Map<String, dynamic>).entries)
+            {
+              'FullName': p.key,
+              'Wards': [
+                for (final w in (p.value as List)) {'FullName': w},
+              ],
+            },
+        ]),
+      ),
+    );
+    VietnamAddresses.configure(
+      cacheDirectory: () => throw UnsupportedError('memory only'),
+      fetcher: (uri) async =>
+          uri.toString() == VietnamAddresses.defaultLegacyPackUrl
+          ? legacyBytes
+          : currentBytes,
+    );
+    addTearDown(VietnamAddresses.resetForTesting);
     final platform = TestWidgetsFlutterBinding.instance.platformDispatcher;
     platform.localesTestValue = const [Locale('vi')];
     addTearDown(platform.clearLocalesTestValue);

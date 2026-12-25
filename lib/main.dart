@@ -8,6 +8,7 @@ import 'data/database/kho_lich_cham_soc.dart';
 import 'data/dich_vu_thong_bao.dart';
 import 'data/kho_tai_khoan.dart';
 import 'data/bo_nho_anh_tam.dart';
+import 'data/dia_chi_viet_nam.dart';
 import 'engine/giao_dien_bo_phan_tich.dart';
 import 'l10n/ngon_ngu.dart';
 import 'model/ngay_sinh.dart';
@@ -24,6 +25,7 @@ Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
   await discardInterruptedPhotoSelection();
   AIModelRegistry.registerTongueAnalyzer(OnnxTongueAnalyzer());
+  unawaited(VietnamAddresses.prefetch());
   runApp(const BreathCareApp());
 }
 
