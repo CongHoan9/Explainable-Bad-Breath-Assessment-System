@@ -230,8 +230,6 @@ class _AnalysisPhotoState extends State<_AnalysisPhoto> {
     final available =
         widget.image != null ||
         regions.isNotEmpty ||
-        data?.coatingColorEstimate != null ||
-        data?.tongueExpert != null ||
         data?.totalCoveragePercent != null;
     final hint = !available
         ? 'Chưa có ảnh phân tích'
@@ -730,7 +728,6 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final totalCov = modelOutput?.totalCoveragePercent;
-    final coatingColor = modelOutput?.coatingColorEstimate;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.stretch,
       children: [
@@ -743,78 +740,6 @@ class _TongueWTCIAnalysisTab extends StatelessWidget {
             showBoundingBox: true,
             zoomToTongue: true,
             enableLayerSettings: true,
-          ),
-          const SizedBox(height: 16),
-        ],
-        if (coatingColor != null || modelOutput?.tongueExpert != null) ...[
-          _ResultCard(
-            child: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                if (coatingColor != null) ...[
-                  Text(
-                    context.tr('Màu rêu lưỡi (ước tính)'),
-                    style: TextStyle(
-                      fontSize: 15,
-                      fontWeight: FontWeight.w600,
-                      color: BreathCareColors.textPrimary,
-                    ),
-                  ),
-                  const SizedBox(height: 8),
-                  Text(
-                    coatingColor.displayLabel
-                        .split(', ')
-                        .map(context.tr)
-                        .join(', '),
-                    key: const ValueKey('coating-color-result'),
-                    style: const TextStyle(
-                      fontSize: 17,
-                      fontWeight: FontWeight.w600,
-                      color: BreathCareColors.primaryDark,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    context.tr(
-                      coatingColor.status == CoatingColorStatus.estimated
-                          ? 'Ước tính màu trên toàn lưỡi. Kết quả đang thử nghiệm và có thể chưa chính xác.'
-                          : coatingColor.status == CoatingColorStatus.uncertain
-                          ? 'Ảnh chưa cho kết quả màu rõ. Bạn có thể chụp lại với ánh sáng đều.'
-                          : 'Chưa phân tích được màu trên ảnh này. Các kết quả khác vẫn được lưu.',
-                    ),
-                    style: const TextStyle(fontSize: 12, height: 1.5),
-                  ),
-                ],
-                if (modelOutput?.tongueExpert case final expert?) ...[
-                  if (coatingColor != null) const Divider(height: 24),
-                  Text(
-                    context.tr('TonguExpert · Ước tính tham khảo'),
-                    style: const TextStyle(
-                      fontSize: 14,
-                      fontWeight: FontWeight.w600,
-                    ),
-                  ),
-                  const SizedBox(height: 6),
-                  Text(
-                    '${context.tr(expert.displayLabel)} · '
-                    '${context.tr('Độ phủ rêu')} ${expert.coverage.toStringAsFixed(1)}%',
-                    key: const ValueKey('tonguexpert-result'),
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w600,
-                      color: BreathCareColors.primaryDark,
-                    ),
-                  ),
-                  const SizedBox(height: 4),
-                  Text(
-                    context.tr(
-                      'Ước tính thử nghiệm trên toàn lưỡi có thể khác kết quả đo theo vùng.',
-                    ),
-                    style: const TextStyle(fontSize: 12, height: 1.5),
-                  ),
-                ],
-              ],
-            ),
           ),
           const SizedBox(height: 16),
         ],

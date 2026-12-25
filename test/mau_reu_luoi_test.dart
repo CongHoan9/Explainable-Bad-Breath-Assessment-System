@@ -331,28 +331,42 @@ void main() {
     );
   });
 
-  testWidgets(
-    'Color appears in the analysis tab and also after restoring history',
-    (tester) async {
-      tester.view.physicalSize = const Size(360, 780);
-      tester.view.devicePixelRatio = 1;
-      addTearDown(tester.view.resetPhysicalSize);
-      addTearDown(tester.view.resetDevicePixelRatio);
-      final assessed = WeightedAssessment.evaluate(
-        tongue: const TongueSegmentationModelOutput(
-          coatingColorEstimate: color,
-          tongueExpert: expert,
-        ),
-        answers: {},
-      );
-      final restored = AssessmentHistoryRepository.deserializeResult(
-        AssessmentHistoryRepository.serializeResult(assessed),
-      )!;
+  testWidgets('Only coverage and regions appear in new and restored results', (
+    tester,
+  ) async {
+    tester.view.physicalSize = const Size(360, 780);
+    tester.view.devicePixelRatio = 1;
+    addTearDown(tester.view.resetPhysicalSize);
+    addTearDown(tester.view.resetDevicePixelRatio);
+    final regions = List.generate(
+      6,
+      (i) => TongueRegionWTCI(
+        regionIndex: i,
+        regionName: 'Vùng ${'ABCDEF'[i]}',
+        isBackRegion: i < 3,
+        coatingCoveragePercentage: 63.7 + i,
+      ),
+    );
+    final assessed = WeightedAssessment.evaluate(
+      tongue: TongueSegmentationModelOutput(
+        regions: regions,
+        totalCoveragePercent: 66.9,
+        coatingColorEstimate: color,
+        tongueExpert: expert,
+      ),
+      answers: {},
+    );
+    final restored = AssessmentHistoryRepository.deserializeResult(
+      AssessmentHistoryRepository.serializeResult(assessed),
+    )!;
+    for (final history in [false, true]) {
       await tester.pumpWidget(
         MaterialApp(
           home: Scaffold(
             body: BreathCareResultScreen(
-              result: restored,
+              key: ValueKey(history),
+              result: history ? restored : assessed,
+              historyEntry: history,
               onBackToHome: () {},
               onStartNewAssessment: () {},
               onShowVisitGuidance: () {},
@@ -361,15 +375,52 @@ void main() {
         ),
       );
       await tester.pumpAndSettle();
-      expect(find.text('Màu rêu lưỡi (ước tính)'), findsNothing);
       await tester.tap(find.text('Xem dữ liệu đã lưu'));
       await tester.pumpAndSettle();
-      expect(find.text('Màu rêu lưỡi (ước tính)'), findsOneWidget);
-      expect(find.text('Trắng, Vàng'), findsOneWidget);
-      expect(find.text('Vàng nhạt · Độ phủ rêu 47.3%'), findsOneWidget);
+      expect(find.text('Màu rêu lưỡi (ước tính)'), findsNothing);
+      expect(find.textContaining('TonguExpert'), findsNothing);
+      expect(find.text('Trắng, Vàng'), findsNothing);
+      expect(find.textContaining('47.3%'), findsNothing);
+      expect(find.text('Rêu lưỡi theo từng vùng'), findsOneWidget);
+      expect(find.text('Toàn lưỡi 66.9%'), findsOneWidget);
+      for (final region in regions) {
+        expect(find.text(region.regionName), findsOneWidget);
+        expect(
+          find.text('${region.coatingCoveragePercentage.toStringAsFixed(1)}%'),
+          findsOneWidget,
+        );
+      }
       expect(tester.takeException(), isNull);
-    },
-  );
+    }
+  });
+
+  testWidgets('Color estimates alone do not open an empty analysis panel', (
+    tester,
+  ) async {
+    await tester.pumpWidget(
+      MaterialApp(
+        home: Scaffold(
+          body: BreathCareResultScreen(
+            result: FullAssessmentResult(
+              tongueSegmentation: const TongueSegmentationModelOutput(
+                coatingColorEstimate: color,
+                tongueExpert: expert,
+              ),
+            ),
+            historyEntry: true,
+            onBackToHome: () {},
+            onStartNewAssessment: () {},
+            onShowVisitGuidance: () {},
+          ),
+        ),
+      ),
+    );
+    await tester.pumpAndSettle();
+    expect(find.text('Chưa có ảnh phân tích'), findsOneWidget);
+    expect(find.text('Xem dữ liệu đã lưu'), findsNothing);
+    expect(find.text('Nhấn để xem'), findsNothing);
+    expect(tester.takeException(), isNull);
+  });
 }
 
 class _ExpertRunner extends TensorRunner {
