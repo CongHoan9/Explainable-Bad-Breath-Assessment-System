@@ -40,4 +40,20 @@ ios/Flutter/flutter_export_environment.sh
 
 # Python cache
 __pycache__/
-*.pyc
+*.py[cod]
+
+# Local datasets, checkpoints and intermediate training files
+.pytest_cache/
+.ipynb_checkpoints/
+/train_data/
+/tongue_train/
+/model new/**/training_data/
+/model new/training/**/polygon_data/
+/model new/training/**/*.pt
+/model new/training/**/*.onnx
+/model new/training/**/*.npz
+/model new/validation/**/*.pt
+/model new/validation/**/*.onnx
+/assets/models/research/
+/assets/models/weights/
+~$*

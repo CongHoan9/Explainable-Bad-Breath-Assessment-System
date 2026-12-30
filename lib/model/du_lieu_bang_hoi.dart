@@ -134,19 +134,6 @@ class Question {
   }
 }
 
-/// Trạng thái người dùng trả lời 1 câu hỏi
-class QuestionAnswerState {
-  final String questionId;
-  final Set<String> selectedOptionIds;
-  final String detailText;
-
-  const QuestionAnswerState({
-    required this.questionId,
-    this.selectedOptionIds = const <String>{},
-    this.detailText = '',
-  });
-}
-
 /// Kết quả phân tích chất lượng ảnh chụp thời gian thực (Camera Quality Guard)
 class CameraQualityAssessment {
   final bool isSharp;

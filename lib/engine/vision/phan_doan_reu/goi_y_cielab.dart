@@ -1,7 +1,7 @@
 import 'dart:math' as math;
 import 'dart:typed_data';
 
-import 'kieu_du_lieu_thi_giac.dart';
+import '../kieu_du_lieu_thi_giac.dart';
 
 /// Chọn điểm gợi ý có và không có rêu cho MobileSAM từ màu ảnh.
 class LiteRtCoatingPrompts {

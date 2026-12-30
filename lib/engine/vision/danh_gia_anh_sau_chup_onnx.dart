@@ -8,9 +8,11 @@ import '../../model/du_lieu_bang_hoi.dart';
 import '../giao_dien_bo_phan_tich.dart';
 import '../danh_gia_nhanh_chat_luong_anh.dart';
 import 'chay_mo_hinh_onnx.dart';
-import 'hinh_hoc_luoi.dart';
+import 'chia_vung_luoi/luoi_sau_vung.dart';
+import 'chia_vung_luoi/truc_luoi_pca.dart';
+import 'do_phu_reu/do_phu_theo_vung.dart';
 import 'hien_thi_mat_na_luoi.dart';
-import 'bo_chuyen_doi_mo_hinh_luoi.dart';
+import 'chat_luong_anh/chi_so_ky_thuat.dart';
 import 'xem_truoc_anh_luoi.dart';
 import 'can_chinh_anh_luoi.dart';
 import 'kieu_du_lieu_thi_giac.dart';
@@ -92,7 +94,7 @@ class RecognizedTongueCapture {
       );
     }
     final masks = snapshot.analysis.masks!;
-    final grid = TongueGeometry.grid(masks, landmarks);
+    final grid = TongueGridBuilder.grid(masks, landmarks);
     final angle = math.atan2(grid.ax, grid.ay) + degrees * math.pi / 180;
     final cx = (landmarks.base.x + landmarks.tip.x) / 2;
     final cy = (landmarks.base.y + landmarks.tip.y) / 2;
@@ -128,7 +130,7 @@ class RecognizedTongueCapture {
     if (!containsTonguePoint(first) || !containsTonguePoint(second)) {
       return null;
     }
-    final axis = TongueGeometry.fromPosteriorLine(first, second, tip);
+    final axis = TongueGridBuilder.fromPosteriorLine(first, second, tip);
     if (axis == null) return null;
     // Đường nối hai đầu rãnh có thể đi qua phần lõm ở cuống.
     return _adjust(axis);
@@ -301,14 +303,14 @@ class OnnxTonguePostCaptureEvaluator {
       return (capture: null, message: analysis.message);
     }
 
-    final directed = TongueMaskVisualizer.estimatePortraitLandmarks(
+    final directed = TongueAxis.estimatePortraitLandmarks(
       masks,
       requireDirection: true,
     );
     final landmarks =
         directed ??
-        TongueMaskVisualizer.estimatePortraitLandmarks(masks) ??
-        TongueMaskVisualizer.suggestDefaultLandmarks(masks);
+        TongueAxis.estimatePortraitLandmarks(masks) ??
+        TongueAxis.suggestDefaultLandmarks(masks);
     final contour = TongueMaskVisualizer.extractTongueContour(masks);
     if (contour.normalizedPoints.length < 3) {
       return (
@@ -406,7 +408,7 @@ class OnnxTonguePostCaptureEvaluator {
     }
 
     final contour = TongueMaskVisualizer.extractTongueContour(masks);
-    final suggested = TongueMaskVisualizer.suggestDefaultLandmarks(masks);
+    final suggested = TongueAxis.suggestDefaultLandmarks(masks);
     final (previewPartition, previewDividers) = recomputePreview(
       masks,
       suggested,
@@ -440,7 +442,7 @@ class OnnxTonguePostCaptureEvaluator {
   ) {
     PartitionResult? partition;
     try {
-      partition = TongueGeometry.partition(
+      partition = TongueCoverage.partition(
         masks,
         landmarks.copyWith(confirmed: true),
       );

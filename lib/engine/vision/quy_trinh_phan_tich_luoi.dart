@@ -1,7 +1,8 @@
 import 'dart:typed_data';
 
+import 'do_phu_reu/do_phu_theo_vung.dart';
 import 'hinh_hoc_luoi.dart';
-import 'bo_chuyen_doi_mo_hinh_luoi.dart';
+import 'phan_doan_luoi/mobile_unet.dart';
 import 'tien_xu_ly_anh_thi_giac.dart';
 import 'kieu_du_lieu_thi_giac.dart';
 
@@ -280,7 +281,7 @@ class ThreeModelTonguePipeline {
 
     try {
       final sw = Stopwatch()..start();
-      final partition = TongueGeometry.partition(result.masks!, landmarks);
+      final partition = TongueCoverage.partition(result.masks!, landmarks);
       sw.stop();
       final nextTimings = Map<String, double>.from(result.timingsMs)
         ..['Geometric Partitioning + Pixel Counting'] =

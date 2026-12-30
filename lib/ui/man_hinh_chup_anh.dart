@@ -105,7 +105,14 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
   int _cameraRequest = 0;
   int _photoRequest = 0;
   final _scanClock = Stopwatch()..start();
-  var _scanGate = LiveTongueGate();
+  late LiveTongueScanner _scanner = _newScanner();
+
+  LiveTongueScanner _newScanner() => LiveTongueScanner(
+    detect: TonguePipelineRepository.detectLiveTongue,
+    confirm: TonguePipelineRepository.confirmLiveTongue,
+    elapsed: () => _scanClock.elapsed,
+  );
+
   bool _scanning = false;
   final _latestFrame = LatestScanFrame<CameraImage>();
   int _scanEpoch = 0;
@@ -175,7 +182,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
   void _resetScan() {
     _scanEpoch++;
     _latestFrame.clear();
-    _scanGate.reset();
+    _scanner.reset();
     _liveBox = null;
     _liveStatus = LiveTongueStatus.searching;
     _signal = CameraGuideSignal.ready;
@@ -249,7 +256,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
         }
         if (!mounted || request != _cameraRequest) return;
         setState(() {
-          _scanGate = LiveTongueGate();
+          _scanner = _newScanner();
           _cameraController = candidate;
           _isFrontCamera = camera.lensDirection == CameraLensDirection.front;
           _cameraUnavailable = false;
@@ -353,98 +360,51 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
       final image = decodeLiveTongueFrame(
         frame,
         rotation: rotation,
-        mode: _scanGate.mode,
+        mode: _scanner.mode,
       );
-      final imageSize = Size(image.width.toDouble(), image.height.toDouble());
-      final mirror =
-          android &&
-          camera.description.lensDirection == CameraLensDirection.front;
-      Rect project(Detection result) =>
-          liveTongueBox(result, imageSize, viewport, mirror: mirror);
-      final guide = liveTongueGuide(viewport);
-      // Trong 50 ms, dùng U-Net trên ảnh mới để xác nhận vị trí YOLO trước đó.
-      // Khi hai vùng không khớp, tìm lại lưỡi trên chính ảnh mới.
-      final reference = _scanGate.takeReference(now, imageSize, viewport);
-      Detection? verifiedSurface;
-      if (reference != null) {
-        final surface = await TonguePipelineRepository.confirmLiveTongue(
-          image,
-          reference,
-        );
-        if (!isCurrent()) return;
-        if (surface != null && _scanGate.matchesAnchor(project(surface))) {
-          verifiedSurface = surface;
-        }
-      }
-      final detection =
-          verifiedSurface ??
-          await TonguePipelineRepository.detectLiveTongue(
-            image,
-            preferred: (candidate) => _scanGate.fitsGuide(
-              project(candidate),
-              guide,
-              candidate.confidence,
-            ),
-          );
+      final result = await _scanner.scan(
+        image,
+        viewport: viewport,
+        mirror:
+            android &&
+            camera.description.lensDirection == CameraLensDirection.front,
+        received: now,
+        started: started,
+        isCurrent: () => isCurrent() && _viewport == viewport,
+      );
       if (!isCurrent()) return;
-      if (_viewport != viewport) {
+      if (result == null || _viewport != viewport) {
         setState(_resetScan);
         return;
       }
-      final detectionTime = _scanClock.elapsed - started;
-      final confidence = detection?.confidence ?? 0;
-      var box = detection == null ? null : project(detection);
-      var status = _scanGate.check(box, guide, confidence, now);
-      if (status == LiveTongueStatus.searching) box = null;
-      if (detection != null &&
-          (status == LiveTongueStatus.steady ||
-              status == LiveTongueStatus.capture)) {
-        final issue = livePhotoIssue(image, detection.box);
-        if (issue != null) {
-          status = issue;
-          _scanGate.reset();
-        } else if (status == LiveTongueStatus.steady) {
-          _scanGate.rememberDetection(detection, imageSize, viewport);
-        }
-        if (now >= _focusAfter &&
-            camera.value.focusPointSupported &&
-            issue == LiveTongueStatus.blurry) {
-          _focusAfter = now + const Duration(seconds: 2);
-          final center = box!.center;
-          try {
-            await camera.setFocusPoint(
-              Offset(
-                (center.dx / viewport.width).clamp(0.0, 1.0),
-                (center.dy / viewport.height).clamp(0.0, 1.0),
-              ),
-            );
-          } on CameraException catch (e) {
-            debugPrint('Focus unavailable: ${e.code}');
-          }
-          if (!isCurrent()) return;
-        }
+      final captureSince = result.captureSince;
+      if (captureSince != null) {
+        unawaited(_captureAutomatically(camera, captureSince));
+        return;
       }
-      if (status == LiveTongueStatus.capture && detection != null) {
-        final surface =
-            verifiedSurface ??
-            await TonguePipelineRepository.confirmLiveTongue(image, detection);
+      final status = result.status;
+      final box = result.box;
+      if (status == LiveTongueStatus.blurry &&
+          box != null &&
+          now >= _focusAfter &&
+          camera.value.focusPointSupported) {
+        _focusAfter = now + const Duration(seconds: 2);
+        final center = box.center;
+        try {
+          await camera.setFocusPoint(
+            Offset(
+              (center.dx / viewport.width).clamp(0.0, 1.0),
+              (center.dy / viewport.height).clamp(0.0, 1.0),
+            ),
+          );
+        } on CameraException catch (e) {
+          debugPrint('Focus unavailable: ${e.code}');
+        }
         if (!isCurrent()) return;
-        if (_viewport != viewport ||
-            _scanClock.elapsed - now > LiveTongueGate.maxSampleGap) {
-          setState(_resetScan);
-          return;
-        }
-        box = surface == null ? null : project(surface);
-        status = _scanGate.confirmSurface(box, guide, confidence);
-        if (status == LiveTongueStatus.capture) {
-          unawaited(_captureAutomatically(camera, _scanGate.firstFrame!));
-          return;
-        }
       }
-      _scanGate.recordDetectionTime(detectionTime);
       final signal = CameraGuideSignal.fromScan(
         status,
-        hasCandidate: detection != null,
+        hasCandidate: result.hasCandidate,
         elapsed: now - (_firstScan ??= now),
         initial: _signal == CameraGuideSignal.ready,
       );
@@ -1685,7 +1645,7 @@ class _BreathCareCameraScreenState extends State<BreathCareCameraScreen>
                     else if (_liveStatus == LiveTongueStatus.steady) ...[
                       const SizedBox(height: 5),
                       LinearProgressIndicator(
-                        value: _scanGate.progress,
+                        value: _scanner.progress,
                         color: _statusColor,
                       ),
                     ],

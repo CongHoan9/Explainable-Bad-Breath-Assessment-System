@@ -6,12 +6,14 @@ import 'dart:ui' as ui;
 
 import 'package:flutter/services.dart';
 
-import 'phan_vung_litert_mobilesam.dart';
-import 'kiem_tra_goi_mo_hinh.dart';
-import 'quy_trinh_phan_tich_luoi.dart';
+import 'chat_luong_anh/mobilenet_v3.dart';
 import 'hinh_hoc_luoi.dart';
-import 'bo_chuyen_doi_mo_hinh_luoi.dart';
+import 'kiem_tra_goi_mo_hinh.dart';
 import 'kieu_du_lieu_thi_giac.dart';
+import 'phan_doan_luoi/mobile_unet.dart';
+import 'phan_vung_litert_mobilesam.dart';
+import 'phat_hien_luoi/yolo11n.dart';
+import 'quy_trinh_phan_tich_luoi.dart';
 
 /// Chuyển dữ liệu giữa Dart và ONNX Runtime trên Android.
 class MethodChannelOnnxTensorRunner implements TensorRunner {
@@ -145,45 +147,6 @@ class FallbackYolo11nRunner implements TensorRunner {
       ]),
       shape: Int32List.fromList(<int>[1, 1, 6]),
     );
-  }
-
-  @override
-  void close() {}
-}
-
-class FallbackMobileNetAutoQualityRunner implements TensorRunner {
-  final int inputSize;
-  FallbackMobileNetAutoQualityRunner(this.inputSize);
-
-  static const List<double> _mean = <double>[0.485, 0.456, 0.406];
-  static const List<double> _std = <double>[0.229, 0.224, 0.225];
-
-  @override
-  Future<TensorData> run(Float32List values, Int32List shape) async {
-    final plane = inputSize * inputSize;
-    var tonguePixels = 0;
-    for (var i = 0; i < plane; i++) {
-      final r = ((values[i] * _std[0]) + _mean[0]) * 255.0;
-      final g = ((values[plane + i] * _std[1]) + _mean[1]) * 255.0;
-      final b = ((values[2 * plane + i] * _std[2]) + _mean[2]) * 255.0;
-      final lum = 0.299 * r + 0.587 * g + 0.114 * b;
-      if ((r >= 85 && r > g + 14 && r > b + 18 && lum >= 42 && lum <= 228) ||
-          (lum >= 125 && (r - g).abs() <= 24 && r > b + 12)) {
-        tonguePixels++;
-      }
-    }
-    final ratio = tonguePixels / plane;
-    final isGood = ratio >= 0.05;
-    final logits = Float32List(8);
-    logits[0] = isGood ? -5.0 : 4.0;
-    logits[1] = -5.0;
-    logits[2] = -5.0;
-    logits[3] = -5.0;
-    logits[4] = -5.0;
-    logits[5] = -5.0;
-    logits[6] = -5.0;
-    logits[7] = isGood ? 4.0 : -4.0;
-    return TensorData(values: logits, shape: Int32List.fromList(<int>[1, 8]));
   }
 
   @override
@@ -568,7 +531,8 @@ class TonguePipelineRepository {
           image,
           candidateThreshold: allowCandidate ? _photoCandidateThreshold : null,
         );
-        needsSurfaceCheck = verifiedDetection != null &&
+        needsSurfaceCheck =
+            verifiedDetection != null &&
             verifiedDetection.confidence < detector.confidence;
       } catch (_) {
         return snapshot(unavailable);
@@ -601,7 +565,8 @@ class TonguePipelineRepository {
       return snapshot(
         const TongueAnalysis(
           status: AnalysisStatus.rejected,
-          message: 'Chưa xác định chính xác vùng lưỡi. Hãy chụp hoặc chọn ảnh khác.',
+          message:
+              'Chưa xác định chính xác vùng lưỡi. Hãy chụp hoặc chọn ảnh khác.',
         ),
       );
     }

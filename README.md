@@ -2,6 +2,8 @@
 
 BreathCare dùng ảnh lưỡi và câu trả lời để tính điểm sàng lọc, giải thích kết quả và theo dõi từng người qua các lần đánh giá.
 
+[Kiến trúc và mã nguồn theo từng khối](KIEN_TRUC.md)
+
 [Luồng xử lý](#luong) · [Màn hình](#ui) · [Thành phần chung](#widgets) · [Ngôn ngữ](#lang) · [Tài khoản và bảng hỏi](#data) · [SQLite](#db) · [Lịch sử](#history) · [Tính điểm](#score) · [Xử lý ảnh](#vision) · [Kiểm thử](#tests) · [Android](#native) · [Mô hình](#models) · [Huấn luyện](#train) · [Chạy và đóng gói](#build)
 
 ## Tra nhanh theo việc cần làm
@@ -174,7 +176,7 @@ Khi khởi động, [VietnamAddresses](lib/data/dia_chi_viet_nam.dart) kiểm tr
 
 | Tệp hiện tại | Chức năng và cách tra mã | Tên cũ |
 |---|---|---|
-| [diem_goi_y_reu_luoi_litert.dart](lib/engine/vision/diem_goi_y_reu_luoi_litert.dart) | Tạo điểm gợi ý để phân vùng rêu lưỡi.<br>`fromCrop` tạo gợi ý từ ảnh cắt.<br>`select` chọn điểm cho bộ phân vùng. | `litert_coating_prompts.dart` |
+| [goi_y_cielab.dart](lib/engine/vision/phan_doan_reu/goi_y_cielab.dart) | `fromCrop` tạo điểm gợi ý từ ảnh cắt. `select` xếp hạng và chọn mặt nạ rêu. | `litert_coating_prompts.dart` |
 | [phan_vung_litert_mobilesam.dart](lib/engine/vision/phan_vung_litert_mobilesam.dart) | Chạy chuỗi phân tích ảnh bằng LiteRT và MobileSAM.<br>`analyze` xử lý ảnh.<br>`_assessQuality` đánh giá chất lượng.<br>`analyzeCoating` phân tích rêu.<br>`_applyCoating` áp kết quả lên vùng lưỡi. | `litert_mobilesam_pipeline.dart` |
 | [quet_luoi_truc_tiep.dart](lib/engine/vision/quet_luoi_truc_tiep.dart) | Xác định trạng thái khung hình và thời gian giữ ổn định trước khi tự chụp.<br>`decodeLiveTongueFrame` đọc khung hình.<br>`liveTongueBox` tìm hộp bao.<br>`liveTongueGuide` tạo hướng dẫn.<br>`livePhotoIssue` xác định lỗi.<br>`check` kiểm tra độ ổn định.<br>`confirmSurface` xác minh bề mặt. | `live_tongue_scan.dart` |
 | [ghi_mat_na_png.dart](lib/engine/vision/ghi_mat_na_png.dart) | Chuyển mặt nạ phân vùng thành ảnh PNG.<br>`encode` ghi mặt nạ thành PNG.<br>`_crc32` tính mã kiểm tra khối dữ liệu. | `mask_png_writer.dart` |
@@ -231,7 +233,7 @@ Khi khởi động, [VietnamAddresses](lib/data/dia_chi_viet_nam.dart) kiểm tr
 | [pubspec.yaml](pubspec.yaml) và [pubspec.lock](pubspec.lock) | Khai báo phiên bản, phụ thuộc, tài nguyên đóng gói và phiên bản thư viện đã giải quyết. |
 | [analysis_options.yaml](analysis_options.yaml) | Quy tắc phân tích tĩnh Dart. |
 | [assets/models](assets/models/) | Mô hình và cấu hình. Bắt đầu từ [cấu hình ONNX](assets/models/compact/tongue_pipeline.json) và [danh mục LiteRT](assets/models/litert/manifest.json). |
-| [assets/images](assets/images/) | Biểu tượng, ảnh ví dụ và hình hướng dẫn. |
+| [assets/images](assets/images/) | Biểu tượng đăng nhập và hình hướng dẫn chụp ảnh. |
 | [test/fixtures](test/fixtures/) | Dữ liệu đối chiếu dùng trong kiểm thử màu rêu. |
 | [Android](android/app/src/main/kotlin/com/example/mobileapp/mobileapp/) | `MainActivity.kt` kết nối Flutter với Android. `LiteRtTongueRuntime.kt` chạy LiteRT. `TongueImageSaver.kt` lưu và chia sẻ ảnh. `CareReminderNotifications.kt` xử lý lịch nhắc. |
 | [ios](ios/), [web](web/), [windows](windows/) | Khung dự án cho các nền tảng khác. Các chức năng có kênh Android cần được kiểm tra riêng khi chuyển nền tảng. |
@@ -275,7 +277,7 @@ ONNX lưu trọng số YOLO11n ở dạng INT8 và trọng số của hai U-Net 
 
 ## Huấn luyện và đánh giá tại máy
 
-[BreathCare_Training.ipynb](model%20new/notebooks/BreathCare_Training.ipynb) gộp 13 phần trong một notebook. Chọn số phần bằng `SELECTED`. Mặc định `RUN_TRAINING = False` để xem trước. Cần có các script, dữ liệu và checkpoint tương ứng trên máy.
+Notebook cục bộ `model new/notebooks/BreathCare_Training.ipynb` gộp 13 phần. Chọn số phần bằng `SELECTED`. Mặc định `RUN_TRAINING = False` để xem trước. Cần có các script, dữ liệu và checkpoint tương ứng trên máy.
 
 Bảng dưới liệt kê script cục bộ. Cột Notebook chỉ số phần trong tệp hợp nhất. Các tệp sau phục vụ nhiều thử nghiệm. Để xác định mô hình thực sự có trong ứng dụng, đối chiếu với bảng đóng gói ở trên.
 

@@ -1,4 +1,6 @@
 import '../model/du_lieu_bang_hoi.dart';
+import 'bang_hoi/phan_nhanh.dart';
+import 'bang_hoi/tinh_diem_cau_tra_loi.dart';
 
 /// Bảng hỏi ban đầu và theo dõi, bản ngày 24/12/2026.
 abstract final class WeightedQuestionnaire {
@@ -356,103 +358,22 @@ abstract final class WeightedQuestionnaire {
     ),
   ]);
 
-  // Các điều kiện cố định trong một lượt, lấy từ đúng người và đúng chu kỳ.
   static List<Question> forPerson({
     required bool followUp,
     required String gender,
     Map<String, Set<String>> baseline = const {},
-  }) {
-    final hasIllness = const [
-      'BC_Q1',
-      'BC_Q2',
-      'BC_Q3',
-    ].any((id) => baseline[id]?.any((value) => value != 'none') == true);
-    final showCycle =
-        gender == 'female' &&
-        (!followUp || baseline['BC_Q14']?.contains('cycle') == true);
-    return [
-      for (final q in followUp ? followUpQuestions : questions)
-        if (q.id != 'BC_R13' || hasIllness)
-          if (!showCycle && (q.id == 'BC_Q14' || q.id == 'BC_R12'))
-            _withoutCycle(q)
-          else
-            q,
-    ];
-  }
+  }) => QuestionnaireBranching.forPerson(
+    form: followUp ? followUpQuestions : questions,
+    followUp: followUp,
+    gender: gender,
+    baseline: baseline,
+  );
 
-  static Question _withoutCycle(Question question) {
-    final options = question.luachon.where((o) => o.id != 'cycle').toList();
-    return Question(
-      id: question.id,
-      nhom: question.nhom,
-      cauhoi: question.cauhoi,
-      trongso: question.trongso,
-      luachon: List.unmodifiable(options),
-      soCauToiDa: options.where((o) => !o.isExclusiveNone).length,
-    );
-  }
-
-  // Câu phụ luôn nằm sau câu quyết định có cần hỏi hay không.
   static List<Question> visible(
     List<Question> form,
     Map<String, Set<String>> answers,
-  ) {
-    bool has(String id, String value) => answers[id]?.contains(value) == true;
-    return form
-        .where(
-          (q) => switch (q.id) {
-            'BC_Q8' || 'BC_Q9' || 'BC_Q10' => !has('BC_Q7', 'none'),
-            'BC_Q13' || 'BC_Q14' => !has('BC_Q12', 'never'),
-            'BC_R6' => has('BC_R5', 'none'),
-            'BC_R10' => !has('BC_R9', 'none'),
-            _ => true,
-          },
-        )
-        .toList(growable: false);
-  }
+  ) => QuestionnaireBranching.visible(form, answers);
 
-  // Những mục chung một dòng điểm trong bảng chỉ được cộng một lần.
-  static Map<String, double> points(Map<String, Set<String>> answers) {
-    bool has(int n, String id) => answers['BC_Q$n']?.contains(id) == true;
-    bool any(int n, List<String> ids) => ids.any((id) => has(n, id));
-    double add(bool enabled, double points) => enabled ? points : 0;
-    return {
-      'BC_Q1':
-          add(has(1, 'reflux'), 2) +
-          add(any(1, ['gastritis', 'indigestion']), 1),
-      'BC_Q2':
-          add(has(2, 'tonsil'), 3.5) +
-          add(any(2, ['sinus', 'nose']), 2) +
-          add(has(2, 'lung'), 1),
-      'BC_Q3': add(any(3, ['diabetes', 'renal', 'liver']), 1.5),
-      'BC_Q4': add(has(4, 'dryMed'), 1.2) + add(has(4, 'otherMed'), .8),
-      'BC_Q5':
-          add(has(5, 'smoke'), 2) +
-          add(has(5, 'fast'), 1) +
-          add(has(5, 'food'), 1) +
-          add(has(5, 'stress'), .5),
-      'BC_Q6': has(6, 'never')
-          ? 2.5
-          : has(6, 'symptoms')
-          ? 1.5
-          : add(has(6, 'rare'), .5),
-      'BC_Q7': has(7, 'none') ? 7 : add(has(7, 'less'), 4.5),
-      'BC_Q8': add(
-        any(7, ['twice', 'more']) &&
-            has(8, 'before') &&
-            !any(8, ['meals', 'after']),
-        1.5,
-      ),
-      'BC_Q11': answers['BC_Q11']?.isNotEmpty == true
-          ? add(!has(11, 'tongue'), 5) + add(!any(11, ['floss', 'water']), 5)
-          : 0,
-      'BC_Q15':
-          add(has(15, 'gum'), 9) +
-          add(has(15, 'calculus'), 8) +
-          add(has(15, 'dry'), 6) +
-          add(any(15, ['cavity', 'wisdom']), 2.5) +
-          add(has(15, 'device'), 1.5) +
-          add(has(15, 'lesion'), 1),
-    };
-  }
+  static Map<String, double> points(Map<String, Set<String>> answers) =>
+      QuestionnaireScoring.points(answers);
 }
